@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   FileSpreadsheet,
   FileDown,
   Plus,
   Calendar,
   CheckCircle,
+  CheckCircle2,
   FileText,
   Eye,
   X,
@@ -15,7 +17,13 @@ import {
   ShieldCheck,
   Target,
   Share2,
-  Loader2
+  Loader2,
+  UploadCloud,
+  AlertTriangle,
+  FolderCheck,
+  ArrowRight,
+  ArrowLeft,
+  Sparkles
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -32,6 +40,13 @@ const Reporting = () => {
 
   // Modals & PDF Export
   const [isGenerateOpen, setIsGenerateOpen] = useState(false);
+  const [generateStep, setGenerateStep] = useState(1); // 1 = Evidence Check, 2 = Configure & Compile
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceData, setEvidenceData] = useState({ kpis: [], stats: {}, unmapped: [] });
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [uploadingKpiId, setUploadingKpiId] = useState(null);
+  const modalBulkRef = useRef(null);
+  const modalSingleRefs = useRef({});
   const [selectedReport, setSelectedReport] = useState(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -42,7 +57,16 @@ const Reporting = () => {
     reportName: 'ESG Report 2026',
     reportType: 'Comprehensive ESG',
     periodId: '',
-    sections: ['Executive Summary', 'About This Report', 'ESG Team', 'Environmental', 'Social', 'Governance', 'Targets and Next Steps'],
+    sections: [
+      'Executive Summary',
+      'About This Report',
+      'ESG Team',
+      'Environmental',
+      'Social',
+      'Governance',
+      'Targets and Next Steps',
+      'Supporting Evidence & Documentation'
+    ],
     format: 'pdf'
   });
   const [generating, setGenerating] = useState(false);
@@ -54,7 +78,8 @@ const Reporting = () => {
     'Environmental',
     'Social',
     'Governance',
-    'Targets and Next Steps'
+    'Targets and Next Steps',
+    'Supporting Evidence & Documentation'
   ];
 
   const fetchReportsAndPeriods = async () => {
@@ -88,6 +113,74 @@ const Reporting = () => {
   useEffect(() => {
     fetchReportsAndPeriods();
   }, []);
+
+  const fetchPreReportEvidence = async (periodId) => {
+    if (!periodId) return;
+    try {
+      setEvidenceLoading(true);
+      const res = await api.get(`/evidence?periodId=${periodId}`);
+      if (res.data.success) {
+        setEvidenceData(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch evidence readiness', err);
+    } finally {
+      setEvidenceLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isGenerateOpen && reportForm.periodId) {
+      fetchPreReportEvidence(reportForm.periodId);
+    }
+  }, [isGenerateOpen, reportForm.periodId]);
+
+  const handleModalBulkUpload = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0 || !reportForm.periodId) return;
+    try {
+      setBulkUploading(true);
+      const fd = new FormData();
+      fd.append('periodId', reportForm.periodId);
+      files.forEach(f => fd.append('files', f));
+      const res = await api.post('/evidence/bulk-upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.data.success) {
+        toast.success(res.data.message);
+        await fetchPreReportEvidence(reportForm.periodId);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Bulk upload failed');
+    } finally {
+      setBulkUploading(false);
+      if (modalBulkRef.current) modalBulkRef.current.value = '';
+    }
+  };
+
+  const handleModalSingleUpload = async (metricId, fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0 || !reportForm.periodId) return;
+    try {
+      setUploadingKpiId(metricId);
+      const fd = new FormData();
+      fd.append('periodId', reportForm.periodId);
+      fd.append('metricId', metricId);
+      files.forEach(f => fd.append('files', f));
+      const res = await api.post('/evidence/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.data.success) {
+        toast.success(res.data.message);
+        await fetchPreReportEvidence(reportForm.periodId);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Upload failed');
+    } finally {
+      setUploadingKpiId(null);
+      if (modalSingleRefs.current[metricId]) modalSingleRefs.current[metricId].value = '';
+    }
+  };
 
   const handleToggleSection = (sectionName) => {
     setReportForm(prev => {
@@ -236,8 +329,9 @@ const Reporting = () => {
         'Environmental',
         'Social',
         'Governance',
-        'Targets and Next Steps'
-      ].includes(line) || (line.length < 32 && !line.includes(':') && !line.includes('.') && !line.includes(','));
+        'Targets and Next Steps',
+        'Supporting Evidence & Documentation'
+      ].includes(line) || (line.length < 38 && !line.includes(':') && !line.includes('.') && !line.includes(','));
 
       if (isSectionHeader) {
         elements.push(
@@ -460,8 +554,9 @@ Next steps: begin Scope 3 measurement, set a science-based net-zero pathway, mai
         'Environmental',
         'Social',
         'Governance',
-        'Targets and Next Steps'
-      ].includes(line) || (line.length < 32 && !line.includes(':') && !line.includes('.') && !line.includes(','));
+        'Targets and Next Steps',
+        'Supporting Evidence & Documentation'
+      ].includes(line) || (line.length < 38 && !line.includes(':') && !line.includes('.') && !line.includes(','));
 
       if (isSectionHeader) {
         html += `
@@ -605,7 +700,10 @@ Next steps: begin Scope 3 measurement, set a science-based net-zero pathway, mai
         </div>
 
         <button
-          onClick={() => setIsGenerateOpen(true)}
+          onClick={() => {
+            setGenerateStep(1);
+            setIsGenerateOpen(true);
+          }}
           className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity flex items-center gap-1.5 shadow-sm"
         >
           <Plus className="w-4 h-4" />
@@ -702,103 +800,271 @@ Next steps: begin Scope 3 measurement, set a science-based net-zero pathway, mai
         </div>
       </div>
 
-      {/* Modal: Generate Report */}
+      {/* Modal: Generate Report (2-Step Pre-Report Evidence Check + Configuration) */}
       {isGenerateOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-lg p-6 shadow-2xl my-auto">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-2xl p-6 shadow-2xl my-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] mb-4">
-              <h3 className="text-sm font-bold text-[var(--text-main)]">Generate Official ESG Report</h3>
+              <div>
+                <h3 className="text-sm font-bold text-[var(--text-main)]">
+                  Generate Official ESG Report
+                </h3>
+                <div className="flex items-center gap-2 mt-1 text-[11px]">
+                  <span className={`font-semibold ${generateStep === 1 ? 'text-[var(--primary)]' : 'text-emerald-600'}`}>
+                    1. Supporting Evidence Check
+                  </span>
+                  <span className="text-[var(--text-muted)]">→</span>
+                  <span className={`font-semibold ${generateStep === 2 ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'}`}>
+                    2. Report Setup & Compile
+                  </span>
+                </div>
+              </div>
               <button onClick={() => setIsGenerateOpen(false)} className="text-[var(--text-muted)]">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-[var(--text-muted)] mb-3">
-              Official reports automatically extract and aggregate approved data entries for the selected cycle.
-            </p>
+            {generateStep === 1 ? (
+              <div className="flex flex-col gap-4 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">Reporting Cycle</label>
+                    <select
+                      value={reportForm.periodId}
+                      onChange={(e) => setReportForm({ ...reportForm, periodId: e.target.value })}
+                      className="px-3 py-1.5 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
+                    >
+                      {periods.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.periodName} {p.isCurrent ? '★ (Current Active Cycle)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-            <form onSubmit={handleGenerate} className="flex flex-col gap-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">Report Document Title *</label>
-                <input
-                  type="text"
-                  value={reportForm.reportName}
-                  onChange={(e) => setReportForm({ ...reportForm, reportName: e.target.value })}
-                  placeholder="e.g. FY 2026-27 Corporate Sustainability Report"
-                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
-                  required
-                />
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to="/evidence"
+                      onClick={() => setIsGenerateOpen(false)}
+                      className="px-3 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <FolderCheck className="w-3.5 h-3.5" />
+                      <span>Open Full Evidence Vault</span>
+                    </Link>
+
+                    <input
+                      ref={modalBulkRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
+                      className="hidden"
+                      onChange={(e) => handleModalBulkUpload(e.target.files)}
+                    />
+                    <button
+                      type="button"
+                      disabled={bulkUploading}
+                      onClick={() => modalBulkRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/30 hover:bg-[var(--primary)]/15 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      {bulkUploading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                      <span>{bulkUploading ? 'Auto-Mapping...' : 'Bulk Upload & Auto-Map'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Readiness Banner */}
+                <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                  (evidenceData.stats?.missingKpis || 0) === 0
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    {(evidenceData.stats?.missingKpis || 0) === 0 ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    )}
+                    <span>
+                      <strong>{evidenceData.stats?.coveredKpis || 0} of {evidenceData.stats?.totalKpis || 0}</strong> KPIs have supporting documents ({evidenceData.stats?.readinessPercentage || 0}% ready).
+                      {(evidenceData.stats?.missingKpis || 0) > 0 && ' You can upload missing files below or proceed anyway.'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPI Evidence Checklist */}
+                <div className="max-h-64 overflow-y-auto border border-[var(--border)] rounded-xl divide-y divide-[var(--border)]">
+                  {evidenceLoading ? (
+                    <div className="p-6 text-center text-[var(--text-muted)]">Checking KPI evidence...</div>
+                  ) : (evidenceData.kpis || []).length === 0 ? (
+                    <div className="p-6 text-center text-[var(--text-muted)]">No active KPIs configured.</div>
+                  ) : (
+                    (evidenceData.kpis || []).map(k => (
+                      <div key={k._id} className="p-2.5 flex items-center justify-between gap-3 hover:bg-[var(--surface-container)]/50">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {k.hasEvidence ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[var(--text-main)] truncate">{k.name}</div>
+                            <div className="text-[10px] text-[var(--text-muted)]">
+                              {k.categoryId?.name} · {k.evidenceCount} file(s)
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          <input
+                            ref={(el) => {
+                              modalSingleRefs.current[k._id] = el;
+                            }}
+                            type="file"
+                            multiple
+                            accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
+                            className="hidden"
+                            onChange={(e) => handleModalSingleUpload(k._id, e.target.files)}
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingKpiId === k._id}
+                            onClick={() => modalSingleRefs.current[k._id]?.click()}
+                            className="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)] text-[11px] font-semibold inline-flex items-center gap-1"
+                          >
+                            {uploadingKpiId === k._id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <UploadCloud className="w-3 h-3" />
+                            )}
+                            <span>{k.hasEvidence ? 'Add More' : 'Upload Doc'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border)] flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsGenerateOpen(false)}
+                    className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-[var(--surface-container)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGenerateStep(2)}
+                    className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5"
+                  >
+                    <span>Continue to Report Setup</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
+            ) : (
+              <form onSubmit={handleGenerate} className="flex flex-col gap-3 text-xs">
+                <p className="text-xs text-[var(--text-muted)]">
+                  Official reports automatically extract approved data entries and link uploaded KPI evidence documents for the selected cycle.
+                </p>
 
-              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold mb-1">Reporting Cycle *</label>
-                  <select
-                    value={reportForm.periodId}
-                    onChange={(e) => setReportForm({ ...reportForm, periodId: e.target.value })}
+                  <label className="block font-semibold mb-1">Report Document Title *</label>
+                  <input
+                    type="text"
+                    value={reportForm.reportName}
+                    onChange={(e) => setReportForm({ ...reportForm, reportName: e.target.value })}
+                    placeholder="e.g. FY 2026-27 Corporate Sustainability Report"
                     className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
                     required
-                  >
-                    {periods.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.periodName} {p.isCurrent ? '★ (Current Active Cycle)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">Reporting Cycle *</label>
+                    <select
+                      value={reportForm.periodId}
+                      onChange={(e) => setReportForm({ ...reportForm, periodId: e.target.value })}
+                      className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
+                      required
+                    >
+                      {periods.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.periodName} {p.isCurrent ? '★ (Current Active Cycle)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold mb-1">Report Type</label>
+                    <select
+                      value={reportForm.reportType}
+                      onChange={(e) => setReportForm({ ...reportForm, reportType: e.target.value })}
+                      className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
+                    >
+                      <option value="Comprehensive ESG">Comprehensive ESG</option>
+                      <option value="Environmental Focus">Environmental Focus</option>
+                      <option value="Social Responsibility">Social Responsibility</option>
+                      <option value="Corporate Governance">Corporate Governance</option>
+                      <option value="Executive Summary">Executive Summary</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Sections Checklist */}
                 <div>
-                  <label className="block font-semibold mb-1">Report Type</label>
-                  <select
-                    value={reportForm.reportType}
-                    onChange={(e) => setReportForm({ ...reportForm, reportType: e.target.value })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
+                  <label className="block font-semibold mb-1.5">Include Report Sections</label>
+                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-container)]">
+                    {availableSections.map((sec) => (
+                      <label key={sec} className="flex items-center gap-2 cursor-pointer text-xs">
+                        <input
+                          type="checkbox"
+                          checked={reportForm.sections.includes(sec)}
+                          onChange={() => handleToggleSection(sec)}
+                          className="rounded text-[var(--primary)] focus:ring-[var(--primary)]"
+                        />
+                        <span>{sec}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGenerateStep(1)}
+                    className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-[var(--surface-container)] flex items-center gap-1"
                   >
-                    <option value="Comprehensive ESG">Comprehensive ESG</option>
-                    <option value="Environmental Focus">Environmental Focus</option>
-                    <option value="Social Responsibility">Social Responsibility</option>
-                    <option value="Corporate Governance">Corporate Governance</option>
-                    <option value="Executive Summary">Executive Summary</option>
-                  </select>
-                </div>
-              </div>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Evidence</span>
+                  </button>
 
-              {/* Sections Checklist */}
-              <div>
-                <label className="block font-semibold mb-1.5">Include Report Sections</label>
-                <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-container)]">
-                  {availableSections.map((sec) => (
-                    <label key={sec} className="flex items-center gap-2 cursor-pointer text-xs">
-                      <input
-                        type="checkbox"
-                        checked={reportForm.sections.includes(sec)}
-                        onChange={() => handleToggleSection(sec)}
-                        className="rounded text-[var(--primary)] focus:ring-[var(--primary)]"
-                      />
-                      <span>{sec}</span>
-                    </label>
-                  ))}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsGenerateOpen(false)}
+                      className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-[var(--surface-container)]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={generating}
+                      className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      <span>{generating ? 'Compiling Report...' : 'Compile & Generate'}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsGenerateOpen(false)}
-                  className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-[var(--surface-container)]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={generating}
-                  className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5"
-                >
-                  <CheckCircle className="w-3.5 h-3.5" />
-                  <span>{generating ? 'Compiling Report...' : 'Compile & Generate'}</span>
-                </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
       )}

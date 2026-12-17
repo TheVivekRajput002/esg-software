@@ -16,6 +16,7 @@ import Analytics from './pages/insights/EsgInsights';
 import TargetManagement from './pages/target-management/TargetManagement';
 import Validation from './pages/validation/Validation';
 import Audit from './pages/audit/Audit';
+import EvidenceVault from './pages/evidence/EvidenceVault';
 import Reporting from './pages/reporting/Reporting';
 import EsgManagement from './pages/esg-management/EsgManagement';
 import Organizations from './pages/organizations/Organizations';
@@ -46,6 +47,7 @@ function App() {
             <Route path="submissions" element={<DataCollection />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="targets" element={<TargetManagement />} />
+            <Route path="evidence" element={<EvidenceVault />} />
             <Route path="reporting" element={<Reporting />} />
             <Route path="validation" element={<Validation />} />
             <Route path="audit" element={<Audit />} />

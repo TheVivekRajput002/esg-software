@@ -22,6 +22,7 @@ const userRoutes = require('./routes/userRoutes');
 const roleRoutes = require('./routes/roleRoutes');
 const settingRoutes = require('./routes/settingRoutes');
 const reportingPeriodRoutes = require('./routes/reportingPeriodRoutes');
+const evidenceRoutes = require('./routes/evidenceRoutes');
 
 const app = express();
 
@@ -58,6 +59,7 @@ app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/roles', roleRoutes);
 app.use('/api/v1/settings', settingRoutes);
 app.use('/api/v1/reporting-periods', reportingPeriodRoutes);
+app.use('/api/v1/evidence', evidenceRoutes);
 
 // Serve static frontend if available
 const frontendDist = path.join(__dirname, '../frontend/dist');
