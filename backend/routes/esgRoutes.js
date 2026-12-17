@@ -6,10 +6,13 @@ const {
   listMetrics,
   getMetricById,
   createMetric,
-  updateMetric
+  updateMetric,
+  listStandards,
+  applyStandards
 } = require('../controllers/esgController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
+const { enforceOrganization } = require('../middleware/organizationMiddleware');
 
 router.use(protect);
 
@@ -20,5 +23,8 @@ router.get('/metrics', listMetrics);
 router.get('/metrics/:id', getMetricById);
 router.post('/metrics', authorize('platform_admin', 'org_admin'), createMetric);
 router.patch('/metrics/:id', authorize('platform_admin', 'org_admin'), updateMetric);
+
+router.get('/standards', enforceOrganization, listStandards);
+router.post('/standards/apply', enforceOrganization, authorize('platform_admin', 'org_admin'), applyStandards);
 
 module.exports = router;

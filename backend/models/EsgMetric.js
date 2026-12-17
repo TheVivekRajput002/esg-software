@@ -23,6 +23,9 @@ const esgMetricSchema = new mongoose.Schema(
       enum: ['lower', 'higher'],
       default: 'lower'
     },
+    standardFramework: { type: String, trim: true, default: '' }, // e.g. GRI, SASB, TCFD, Custom
+    standardCode: { type: String, trim: true, default: '' }, // e.g. GRI 305-1, RT-IG-130a.1
+    standardId: { type: String, trim: true, default: '' }, // Catalog standard ID e.g. gri_305
     status: { type: String, enum: ['active', 'inactive'], default: 'active' }
   },
   { timestamps: true }

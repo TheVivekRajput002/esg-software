@@ -9,7 +9,8 @@ const organizationSchema = new mongoose.Schema(
     contactNumber: { type: String },
     address: { type: String },
     status: { type: String, enum: ['active', 'inactive', 'archived'], default: 'active' },
-    code: { type: String, uppercase: true, trim: true }
+    code: { type: String, uppercase: true, trim: true },
+    adoptedStandards: [{ type: String, trim: true }]
   },
   { timestamps: true }
 );
