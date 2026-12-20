@@ -1,15 +1,729 @@
-// Curated ESG Reporting Standards Catalog (GRI & SASB)
-// Each standard defines pre-configured KPIs that can be automatically added to an organization's metrics directory.
+// Official GRI Standards Catalog (Universal, Sector, and Topic Series) + SASB Standards
+// Selecting any standard automatically pre-adds its corresponding KPIs to the organization's Metrics Directory.
 
 const ESG_STANDARDS_CATALOG = [
-  // ==========================================
-  // GRI STANDARDS (Global Reporting Initiative)
-  // ==========================================
+  // =========================================================================
+  // GRI UNIVERSAL STANDARDS (Apply to all organizations)
+  // =========================================================================
+  {
+    id: 'gri_1',
+    framework: 'GRI',
+    series: 'Universal',
+    code: 'GRI 1',
+    name: 'Foundation 2021',
+    pubDate: '05 Oct 2021',
+    pillars: ['Governance'],
+    description:
+      'Sets out the purpose, key concepts, reporting principles, and requirements for reporting in accordance with the GRI Standards.',
+    kpis: [
+      {
+        name: 'GRI Reporting Principles Compliance Rate',
+        code: 'gri_1_principles_compliance',
+        standardCode: 'GRI 1',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of mandatory GRI 1 reporting requirements and principles fulfilled.'
+      },
+      {
+        name: 'Omissions with Documented Reasons',
+        code: 'gri_1_omissions_count',
+        standardCode: 'GRI 1-Req6',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Number of permitted disclosure omissions documented with formal justification.'
+      }
+    ]
+  },
+  {
+    id: 'gri_2',
+    framework: 'GRI',
+    series: 'Universal',
+    code: 'GRI 2',
+    name: 'General Disclosures 2021',
+    pubDate: '05 Oct 2021',
+    pillars: ['Governance', 'Social'],
+    description:
+      'Organizational details, reporting practices, activities, workers, governance structure, remuneration, strategy, and stakeholder engagement.',
+    kpis: [
+      {
+        name: 'Total Employees (Headcount)',
+        code: 'gri_2_7_total_employees',
+        standardCode: 'GRI 2-7',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'latest',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Total number of permanent and temporary employees across all operations.'
+      },
+      {
+        name: 'Independent Board Directors',
+        code: 'gri_2_9_independent_board',
+        standardCode: 'GRI 2-9',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of non-executive, independent members on the highest governance body.'
+      },
+      {
+        name: 'CEO-to-Median Worker Pay Ratio',
+        code: 'gri_2_21_pay_ratio',
+        standardCode: 'GRI 2-21',
+        categoryCode: 'governance',
+        unit: 'Ratio',
+        calculationMethod: 'average',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Ratio of annual total compensation for the highest-paid individual to the median employee.'
+      },
+      {
+        name: 'Significant Non-Compliance Fines & Sanctions',
+        code: 'gri_2_27_non_compliance',
+        standardCode: 'GRI 2-27',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of significant instances of non-compliance with laws and regulations.'
+      },
+      {
+        name: 'Employees Covered by Collective Bargaining',
+        code: 'gri_2_30_collective_bargaining',
+        standardCode: 'GRI 2-30',
+        categoryCode: 'social',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Percentage of total employees covered by collective bargaining agreements.'
+      }
+    ]
+  },
+  {
+    id: 'gri_3',
+    framework: 'GRI',
+    series: 'Universal',
+    code: 'GRI 3',
+    name: 'Material Topics 2021',
+    pubDate: '05 Oct 2021',
+    pillars: ['Governance'],
+    description:
+      'Step-by-step guidance on identifying, assessing, and managing the organization’s most significant material ESG topics.',
+    kpis: [
+      {
+        name: 'Material Topics Identified & Managed',
+        code: 'gri_3_2_material_topics',
+        standardCode: 'GRI 3-2',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'latest',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Number of formally assessed material ESG topics with active management approaches.'
+      },
+      {
+        name: 'Material Topics with Action Targets',
+        code: 'gri_3_3_material_targets_coverage',
+        standardCode: 'GRI 3-3',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of material topics backed by measurable time-bound corporate targets.'
+      }
+    ]
+  },
+
+  // =========================================================================
+  // GRI SECTOR STANDARDS (Applicable to specific sectors)
+  // =========================================================================
+  {
+    id: 'gri_11',
+    framework: 'GRI',
+    series: 'Sector',
+    code: 'GRI 11',
+    name: 'Oil and Gas Sector 2021 V1.1',
+    pubDate: '01 Jan 2026',
+    pillars: ['Environmental', 'Social', 'Governance'],
+    description:
+      'Sector-specific disclosures for oil and gas exploration, extraction, refining, and distribution covering flaring, spills, and transition.',
+    kpis: [
+      {
+        name: 'Hydrocarbon Flaring & Venting Volume',
+        code: 'gri_11_1_flaring_volume',
+        standardCode: 'GRI 11.1',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'GHG emissions resulting from routine and non-routine flaring and venting.'
+      },
+      {
+        name: 'Significant Oil & Hydrocarbon Spills',
+        code: 'gri_11_8_hydrocarbon_spills',
+        standardCode: 'GRI 11.8',
+        categoryCode: 'environmental',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of significant operational hydrocarbon spill events.'
+      },
+      {
+        name: 'Low-Carbon Energy CapEx Share',
+        code: 'gri_11_2_low_carbon_capex',
+        standardCode: 'GRI 11.2',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Share of capital expenditure allocated to renewable and low-carbon transition projects.'
+      }
+    ]
+  },
+  {
+    id: 'gri_12',
+    framework: 'GRI',
+    series: 'Sector',
+    code: 'GRI 12',
+    name: 'Coal Sector 2022 V1.1',
+    pubDate: '15 Mar 2022',
+    pillars: ['Environmental', 'Social'],
+    description:
+      'Sector disclosures for coal mining and processing covering methane emissions, land rehabilitation, and worker health.',
+    kpis: [
+      {
+        name: 'Coal Mine Methane Emissions',
+        code: 'gri_12_1_methane_emissions',
+        standardCode: 'GRI 12.1',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Fugitive methane emissions released during active and closed coal mining operations.'
+      },
+      {
+        name: 'Mined Land Rehabilitated Share',
+        code: 'gri_12_5_land_rehabilitated',
+        standardCode: 'GRI 12.5',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of disturbed mining land restored and rehabilitated.'
+      }
+    ]
+  },
+  {
+    id: 'gri_13',
+    framework: 'GRI',
+    series: 'Sector',
+    code: 'GRI 13',
+    name: 'Agriculture, Aquaculture and Fishing Sectors 2022 V1.1',
+    pubDate: '01 Jan 2026',
+    pillars: ['Environmental', 'Social'],
+    description:
+      'Covers soil health, deforestation-free sourcing, pesticide usage, animal welfare, and food safety across agri-food chains.',
+    kpis: [
+      {
+        name: 'Deforestation-Free Sourced Commodities',
+        code: 'gri_13_3_deforestation_free',
+        standardCode: 'GRI 13.3',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of agricultural raw materials verified as deforestation- and conversion-free.'
+      },
+      {
+        name: 'Hazardous Pesticide Intensity',
+        code: 'gri_13_6_pesticide_use',
+        standardCode: 'GRI 13.6',
+        categoryCode: 'environmental',
+        unit: 'kg/ha',
+        calculationMethod: 'average',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Volume of regulated chemical pesticides applied per hectare of cultivated land.'
+      },
+      {
+        name: 'Food Safety Recalls & Incidents',
+        code: 'gri_13_10_food_safety',
+        standardCode: 'GRI 13.10',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of product recalls due to food safety non-compliance.'
+      }
+    ]
+  },
+  {
+    id: 'gri_14',
+    framework: 'GRI',
+    series: 'Sector',
+    code: 'GRI 14',
+    name: 'Mining Sector 2024 V1.1',
+    pubDate: '01 Jan 2026',
+    pillars: ['Environmental', 'Social', 'Governance'],
+    description:
+      'Sector standard for mining organizations covering tailings management, artisanal mining, closure planning, and conflict minerals.',
+    kpis: [
+      {
+        name: 'Tailings Waste Generated',
+        code: 'gri_14_6_tailings_waste',
+        standardCode: 'GRI 14.6',
+        categoryCode: 'environmental',
+        unit: 'Metric Tons',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total volume of mineral processing tailings managed across storage facilities.'
+      },
+      {
+        name: 'Sites with Active Closure & Reclamation Plans',
+        code: 'gri_14_8_closure_plans',
+        standardCode: 'GRI 14.8',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of active mining sites with financially provisioned closure plans.'
+      }
+    ]
+  },
+
+  // =========================================================================
+  // GRI TOPIC STANDARDS — 100 SERIES (Updated 2024–2025 Environmental Topics)
+  // =========================================================================
+  {
+    id: 'gri_101',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 101',
+    name: 'Biodiversity 2024',
+    pubDate: '24 Jan 2024',
+    pillars: ['Environmental'],
+    description:
+      'Updated biodiversity standard tracking direct drivers of biodiversity loss, ecosystem restoration, and sites near protected areas.',
+    kpis: [
+      {
+        name: 'Sites in or Adjacent to Protected Biodiversity Areas',
+        code: 'gri_101_5_protected_sites',
+        standardCode: 'GRI 101-5',
+        categoryCode: 'environmental',
+        unit: 'Count',
+        calculationMethod: 'latest',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Number of operational sites located in or adjacent to areas of high biodiversity value.'
+      },
+      {
+        name: 'Habitat Area Restored or Protected',
+        code: 'gri_101_2_habitat_restored',
+        standardCode: 'GRI 101-2',
+        categoryCode: 'environmental',
+        unit: 'Hectares',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Total land and aquatic ecosystem area restored or placed under conservation.'
+      }
+    ]
+  },
+  {
+    id: 'gri_102',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 102',
+    name: 'Climate Change 2025',
+    pubDate: '26 Jun 2025',
+    pillars: ['Environmental', 'Governance'],
+    description:
+      'Comprehensive climate transition planning, GHG reduction targets, carbon credits, just transition, and climate adaptation disclosures.',
+    kpis: [
+      {
+        name: 'GHG Reduction Target Achievement',
+        code: 'gri_102_1_climate_transition',
+        standardCode: 'GRI 102-1',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Progress toward science-aligned climate transition plan GHG reduction milestones.'
+      },
+      {
+        name: 'Carbon Credits Retired for Offsetting',
+        code: 'gri_102_10_carbon_credits',
+        standardCode: 'GRI 102-10',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Total verified carbon credits retired outside the value chain.'
+      },
+      {
+        name: 'Climate Adaptation Investment',
+        code: 'gri_102_2_adaptation_spend',
+        standardCode: 'GRI 102-2',
+        categoryCode: 'governance',
+        unit: 'USD',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Annual capital allocated to physical climate risk mitigation and resilience.'
+      }
+    ]
+  },
+  {
+    id: 'gri_103',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 103',
+    name: 'Energy 2025',
+    pubDate: '26 Jun 2025',
+    pillars: ['Environmental'],
+    description:
+      'Updated 2025 energy standard covering renewable vs. non-renewable fuel/electricity consumption, energy intensity, and conservation.',
+    kpis: [
+      {
+        name: 'Total Energy Consumption (2025 Standard)',
+        code: 'gri_103_1_total_energy',
+        standardCode: 'GRI 103-1',
+        categoryCode: 'environmental',
+        unit: 'MWh',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total fuel, electricity, heating, cooling, and steam consumed within the organization.'
+      },
+      {
+        name: 'Renewable Energy Share (2025)',
+        code: 'gri_103_1_renewable_pct',
+        standardCode: 'GRI 103-1',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Share of total energy consumption sourced from verified renewable energy.'
+      },
+      {
+        name: 'Energy Intensity per Unit Revenue',
+        code: 'gri_103_3_energy_intensity',
+        standardCode: 'GRI 103-3',
+        categoryCode: 'environmental',
+        unit: 'MWh/$M',
+        calculationMethod: 'average',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total organizational energy consumption normalized by annual revenue.'
+      }
+    ]
+  },
+
+  // =========================================================================
+  // GRI TOPIC STANDARDS — 200 SERIES (Economic & Governance)
+  // =========================================================================
+  {
+    id: 'gri_201',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 201',
+    name: 'Economic Performance 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance'],
+    description:
+      'Direct economic value generated and distributed, financial implications of climate change, and defined benefit plan obligations.',
+    kpis: [
+      {
+        name: 'Direct Economic Value Generated',
+        code: 'gri_201_1_evg',
+        standardCode: 'GRI 201-1',
+        categoryCode: 'governance',
+        unit: 'USD',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Total corporate revenues and economic value generated during the reporting cycle.'
+      },
+      {
+        name: 'Community Investments & Donations',
+        code: 'gri_201_1_community_invest',
+        standardCode: 'GRI 201-1',
+        categoryCode: 'governance',
+        unit: 'USD',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Voluntary donations and financial investments in community development.'
+      }
+    ]
+  },
+  {
+    id: 'gri_202',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 202',
+    name: 'Market Presence 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social', 'Governance'],
+    description:
+      'Entry-level wage ratios compared to local minimum wage and proportion of senior management hired from local communities.',
+    kpis: [
+      {
+        name: 'Entry-Level Wage to Local Minimum Wage Ratio',
+        code: 'gri_202_1_wage_ratio',
+        standardCode: 'GRI 202-1',
+        categoryCode: 'social',
+        unit: 'Ratio',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Ratio of standard entry-level wage compared to statutory local minimum wage.'
+      },
+      {
+        name: 'Senior Management Hired Locally',
+        code: 'gri_202_2_local_mgmt',
+        standardCode: 'GRI 202-2',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Percentage of senior management at significant operational locations hired locally.'
+      }
+    ]
+  },
+  {
+    id: 'gri_203',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 203',
+    name: 'Indirect Economic Impacts 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social', 'Governance'],
+    description:
+      'Infrastructure investments, services supported, and broader economic impacts on communities and local economies.',
+    kpis: [
+      {
+        name: 'Infrastructure & Public Services Investment',
+        code: 'gri_203_1_infra_invest',
+        standardCode: 'GRI 203-1',
+        categoryCode: 'social',
+        unit: 'USD',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Total investment in public infrastructure and pro-bono community services.'
+      }
+    ]
+  },
+  {
+    id: 'gri_204',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 204',
+    name: 'Procurement Practices 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance'],
+    description:
+      'Proportion of corporate procurement budget spent on local suppliers at significant locations of operation.',
+    kpis: [
+      {
+        name: 'Spending on Local Suppliers',
+        code: 'gri_204_1_local_procurement',
+        standardCode: 'GRI 204-1',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of total procurement budget spent on suppliers local to operational sites.'
+      }
+    ]
+  },
+  {
+    id: 'gri_205',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 205',
+    name: 'Anti-corruption 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance'],
+    description:
+      'Operations assessed for corruption risks, anti-corruption training completion, and confirmed incidents of corruption.',
+    kpis: [
+      {
+        name: 'Operations Assessed for Corruption Risks',
+        code: 'gri_205_1_corruption_assessed',
+        standardCode: 'GRI 205-1',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Percentage of operational sites formally assessed for bribery and corruption risks.'
+      },
+      {
+        name: 'Ethics & Anti-Corruption Training Completion',
+        code: 'gri_205_2_ethics_training',
+        standardCode: 'GRI 205-2',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of employees and board members trained on anti-corruption policies.'
+      },
+      {
+        name: 'Confirmed Incidents of Corruption',
+        code: 'gri_205_3_corruption_incidents',
+        standardCode: 'GRI 205-3',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of confirmed incidents of corruption or bribery.'
+      }
+    ]
+  },
+  {
+    id: 'gri_206',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 206',
+    name: 'Anti-competitive Behavior 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance'],
+    description:
+      'Legal actions pending or completed regarding anti-competitive behavior, anti-trust, and monopoly practices.',
+    kpis: [
+      {
+        name: 'Anti-Competitive & Anti-Trust Legal Actions',
+        code: 'gri_206_1_antitrust_actions',
+        standardCode: 'GRI 206-1',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of legal actions for anti-competitive behavior, anti-trust, or monopoly violations.'
+      }
+    ]
+  },
+  {
+    id: 'gri_207',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 207',
+    name: 'Tax 2019',
+    pubDate: '05 Dec 2019',
+    pillars: ['Governance'],
+    description:
+      'Tax governance, risk management, stakeholder engagement, and country-by-country corporate tax reporting.',
+    kpis: [
+      {
+        name: 'Effective Corporate Tax Rate',
+        code: 'gri_207_4_effective_tax_rate',
+        standardCode: 'GRI 207-4',
+        categoryCode: 'governance',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Effective corporate income tax rate paid across all operating tax jurisdictions.'
+      },
+      {
+        name: 'Total Corporate Tax Paid',
+        code: 'gri_207_4_tax_paid',
+        standardCode: 'GRI 207-4',
+        categoryCode: 'governance',
+        unit: 'USD',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Total corporate income tax remitted to tax authorities across jurisdictions.'
+      }
+    ]
+  },
+
+  // =========================================================================
+  // GRI TOPIC STANDARDS — 300 SERIES (Environmental)
+  // =========================================================================
+  {
+    id: 'gri_301',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 301',
+    name: 'Materials 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Environmental'],
+    description:
+      'Total materials used by weight or volume, recycled input materials, and reclaimed products/packaging.',
+    kpis: [
+      {
+        name: 'Total Materials Used',
+        code: 'gri_301_1_materials_used',
+        standardCode: 'GRI 301-1',
+        categoryCode: 'environmental',
+        unit: 'Metric Tons',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total weight of renewable and non-renewable raw materials used in production.'
+      },
+      {
+        name: 'Recycled Input Materials Share',
+        code: 'gri_301_2_recycled_inputs',
+        standardCode: 'GRI 301-2',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of recycled input materials used to manufacture primary products and services.'
+      },
+      {
+        name: 'Reclaimed Products & Packaging Share',
+        code: 'gri_301_3_reclaimed_packaging',
+        standardCode: 'GRI 301-3',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Percentage of sold products and packaging materials reclaimed at end-of-life.'
+      }
+    ]
+  },
   {
     id: 'gri_302',
     framework: 'GRI',
+    series: 'Topic',
     code: 'GRI 302',
-    name: 'Energy',
+    name: 'Energy 2016',
+    pubDate: '10 Oct 2016',
     pillars: ['Environmental'],
     description:
       'Disclosures on energy consumption within and outside the organization, energy intensity, and reductions in energy usage.',
@@ -63,11 +777,13 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'gri_303',
     framework: 'GRI',
+    series: 'Topic',
     code: 'GRI 303',
-    name: 'Water and Effluents',
+    name: 'Water and Effluents 2018',
+    pubDate: '28 Jun 2018',
     pillars: ['Environmental'],
     description:
-      'Tracks water withdrawal, discharge, and consumption across operations, including water-stressed regions.',
+      'Tracks water withdrawal, water discharge, and total water consumption across operations and water-stressed regions.',
     kpis: [
       {
         name: 'Water Withdrawal',
@@ -107,11 +823,13 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'gri_305',
     framework: 'GRI',
+    series: 'Topic',
     code: 'GRI 305',
-    name: 'Emissions (GHG)',
+    name: 'Emissions 2016',
+    pubDate: '10 Oct 2016',
     pillars: ['Environmental'],
     description:
-      'Core greenhouse gas accounting covering Scope 1 direct, Scope 2 indirect, Scope 3 value chain, and emissions intensity.',
+      'Core greenhouse gas accounting covering Scope 1 direct, Scope 2 indirect, Scope 3 value chain, GHG intensity, and air pollutants.',
     kpis: [
       {
         name: 'Scope 1 Direct GHG Emissions',
@@ -160,13 +878,39 @@ const ESG_STANDARDS_CATALOG = [
     ]
   },
   {
-    id: 'gri_306',
+    id: 'gri_306_2016',
     framework: 'GRI',
-    code: 'GRI 306',
-    name: 'Waste & Circularity',
+    series: 'Topic',
+    code: 'GRI 306 (2016)',
+    name: 'Effluents and Waste 2016',
+    pubDate: '10 Oct 2016',
     pillars: ['Environmental'],
     description:
-      'Measures waste generation, diversion from disposal through recycling/reuse, and hazardous waste handling.',
+      'Legacy disclosure covering significant chemical/oil spills and transport of hazardous waste.',
+    kpis: [
+      {
+        name: 'Significant Environmental Spills',
+        code: 'gri_306_3_2016_spills',
+        standardCode: 'GRI 306-3 (2016)',
+        categoryCode: 'environmental',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of recorded significant spills of chemicals, oil, or hazardous substances.'
+      }
+    ]
+  },
+  {
+    id: 'gri_306',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 306',
+    name: 'Waste 2020',
+    pubDate: '19 May 2020',
+    pillars: ['Environmental'],
+    description:
+      'Measures waste generation, diversion from disposal through recycling/reuse, and hazardous waste directed to disposal.',
     kpis: [
       {
         name: 'Total Waste Generated',
@@ -204,10 +948,110 @@ const ESG_STANDARDS_CATALOG = [
     ]
   },
   {
+    id: 'gri_308',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 308',
+    name: 'Supplier Environmental Assessment 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Environmental', 'Governance'],
+    description:
+      'Tracks new suppliers screened using environmental criteria and negative environmental impacts in the supply chain.',
+    kpis: [
+      {
+        name: 'New Suppliers Screened for Environmental Criteria',
+        code: 'gri_308_1_supplier_env_screened',
+        standardCode: 'GRI 308-1',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of new suppliers evaluated against environmental sustainability criteria.'
+      }
+    ]
+  },
+
+  // =========================================================================
+  // GRI TOPIC STANDARDS — 400 SERIES (Social)
+  // =========================================================================
+  {
+    id: 'gri_401',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 401',
+    name: 'Employment 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'New employee hires, employee turnover rates, full-time employee benefits, and parental leave retention.',
+    kpis: [
+      {
+        name: 'Employee Turnover Rate',
+        code: 'gri_401_1_turnover_rate',
+        standardCode: 'GRI 401-1',
+        categoryCode: 'social',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Annual voluntary and involuntary employee turnover rate across the workforce.'
+      },
+      {
+        name: 'New Employee Hires',
+        code: 'gri_401_1_new_hires',
+        standardCode: 'GRI 401-1',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Total number of new employees hired during the reporting period.'
+      },
+      {
+        name: 'Parental Leave Return-to-Work Rate',
+        code: 'gri_401_3_parental_return',
+        standardCode: 'GRI 401-3',
+        categoryCode: 'social',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of employees returning to work after parental leave ended.'
+      }
+    ]
+  },
+  {
+    id: 'gri_402',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 402',
+    name: 'Labor/Management Relations 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Minimum notice periods regarding significant operational changes affecting employees and labor representatives.',
+    kpis: [
+      {
+        name: 'Minimum Operational Change Notice Period',
+        code: 'gri_402_1_notice_weeks',
+        standardCode: 'GRI 402-1',
+        categoryCode: 'social',
+        unit: 'Weeks',
+        calculationMethod: 'latest',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Minimum number of weeks notice provided to employees prior to significant operational changes.'
+      }
+    ]
+  },
+  {
     id: 'gri_403',
     framework: 'GRI',
+    series: 'Topic',
     code: 'GRI 403',
-    name: 'Occupational Health & Safety',
+    name: 'Occupational Health and Safety 2018',
+    pubDate: '28 Jun 2018',
     pillars: ['Social'],
     description:
       'Evaluates workplace safety performance, injury frequency rates, and health & safety management system coverage.',
@@ -250,8 +1094,10 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'gri_404',
     framework: 'GRI',
+    series: 'Topic',
     code: 'GRI 404',
-    name: 'Training & Education',
+    name: 'Training and Education 2016',
+    pubDate: '10 Oct 2016',
     pillars: ['Social'],
     description:
       'Monitors employee skill development, average annual training hours, and career performance reviews.',
@@ -283,8 +1129,10 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'gri_405',
     framework: 'GRI',
+    series: 'Topic',
     code: 'GRI 405',
-    name: 'Diversity & Equal Opportunity',
+    name: 'Diversity and Equal Opportunity 2016',
+    pubDate: '10 Oct 2016',
     pillars: ['Social', 'Governance'],
     description:
       'Covers gender diversity across governance bodies and workforce, leadership representation, and equal pay ratio.',
@@ -336,58 +1184,337 @@ const ESG_STANDARDS_CATALOG = [
     ]
   },
   {
-    id: 'gri_205',
+    id: 'gri_406',
     framework: 'GRI',
-    code: 'GRI 205',
-    name: 'Anti-Corruption & Ethics',
-    pillars: ['Governance'],
+    series: 'Topic',
+    code: 'GRI 406',
+    name: 'Non-discrimination 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
     description:
-      'Disclosures on anti-corruption training, confirmed bribery incidents, and independent board governance.',
+      'Total number of incidents of workplace discrimination and corrective actions taken.',
     kpis: [
       {
-        name: 'Ethics & Anti-Corruption Training Completion',
-        code: 'gri_205_2_ethics_training',
-        standardCode: 'GRI 205-2',
-        categoryCode: 'governance',
+        name: 'Incidents of Discrimination Reported',
+        code: 'gri_406_1_discrimination_incidents',
+        standardCode: 'GRI 406-1',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of confirmed workplace discrimination incidents during the reporting period.'
+      }
+    ]
+  },
+  {
+    id: 'gri_407',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 407',
+    name: 'Freedom of Association and Collective Bargaining 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Operations and suppliers where workers’ right to freedom of association and collective bargaining may be at risk.',
+    kpis: [
+      {
+        name: 'Sites at Risk for Freedom of Association',
+        code: 'gri_407_1_foa_risk_sites',
+        standardCode: 'GRI 407-1',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'latest',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Number of operations or key suppliers identified as having significant risk to freedom of association.'
+      }
+    ]
+  },
+  {
+    id: 'gri_408',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 408',
+    name: 'Child Labor 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Operations and suppliers assessed for significant risk of incidents of child labor and remediation measures.',
+    kpis: [
+      {
+        name: 'Child Labor Incidents Identified',
+        code: 'gri_408_1_child_labor_incidents',
+        standardCode: 'GRI 408-1',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Number of confirmed incidents of child labor in operations or audited supply chain.'
+      }
+    ]
+  },
+  {
+    id: 'gri_409',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 409',
+    name: 'Forced or Compulsory Labor 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Operations and suppliers assessed for risk of forced or compulsory labor and modern slavery elimination efforts.',
+    kpis: [
+      {
+        name: 'Forced or Compulsory Labor Incidents',
+        code: 'gri_409_1_forced_labor_incidents',
+        standardCode: 'GRI 409-1',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Number of confirmed incidents of forced or compulsory labor across operations and suppliers.'
+      }
+    ]
+  },
+  {
+    id: 'gri_410',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 410',
+    name: 'Security Practices 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social', 'Governance'],
+    description:
+      'Percentage of security personnel trained in the organization’s human rights policies and procedures.',
+    kpis: [
+      {
+        name: 'Security Personnel Trained in Human Rights',
+        code: 'gri_410_1_security_hr_training',
+        standardCode: 'GRI 410-1',
+        categoryCode: 'social',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Percentage of internal and contracted security personnel formally trained in human rights.'
+      }
+    ]
+  },
+  {
+    id: 'gri_411',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 411',
+    name: 'Rights of Indigenous Peoples 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Total number of identified incidents of violations involving the rights of indigenous peoples.',
+    kpis: [
+      {
+        name: 'Indigenous Rights Violation Incidents',
+        code: 'gri_411_1_indigenous_incidents',
+        standardCode: 'GRI 411-1',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total number of confirmed incidents of violations involving the rights of indigenous peoples.'
+      }
+    ]
+  },
+  {
+    id: 'gri_413',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 413',
+    name: 'Local Communities 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Operations with implemented local community engagement, impact assessments, and development programs.',
+    kpis: [
+      {
+        name: 'Operations with Community Engagement Programs',
+        code: 'gri_413_1_community_engagement',
+        standardCode: 'GRI 413-1',
+        categoryCode: 'social',
         unit: '%',
         calculationMethod: 'average',
         preferredDirection: 'higher',
         isKPI: true,
-        description: 'Percentage of employees and board members trained on anti-corruption policies and procedures.'
+        description: 'Percentage of operational sites with active local community engagement and impact assessments.'
+      }
+    ]
+  },
+  {
+    id: 'gri_414',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 414',
+    name: 'Supplier Social Assessment 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social', 'Governance'],
+    description:
+      'New suppliers screened using social criteria and management of negative social impacts in the supply chain.',
+    kpis: [
+      {
+        name: 'New Suppliers Screened for Social Criteria',
+        code: 'gri_414_1_supplier_soc_screened',
+        standardCode: 'GRI 414-1',
+        categoryCode: 'social',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of new suppliers evaluated using labor, human rights, and social criteria.'
+      }
+    ]
+  },
+  {
+    id: 'gri_415',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 415',
+    name: 'Public Policy 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance'],
+    description:
+      'Total monetary value of financial and in-kind political contributions made directly and indirectly by the organization.',
+    kpis: [
+      {
+        name: 'Total Political Contributions',
+        code: 'gri_415_1_political_contributions',
+        standardCode: 'GRI 415-1',
+        categoryCode: 'governance',
+        unit: 'USD',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Total financial and in-kind contributions to political parties, candidates, or lobbying groups.'
+      }
+    ]
+  },
+  {
+    id: 'gri_416',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 416',
+    name: 'Customer Health and Safety 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Social'],
+    description:
+      'Assessment of health and safety impacts of product and service categories and non-compliance incidents.',
+    kpis: [
+      {
+        name: 'Products Assessed for Health & Safety Impacts',
+        code: 'gri_416_1_product_safety_assessed',
+        standardCode: 'GRI 416-1',
+        categoryCode: 'social',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of significant product and service categories assessed for customer health and safety.'
       },
       {
-        name: 'Confirmed Incidents of Corruption',
-        code: 'gri_205_3_corruption_incidents',
-        standardCode: 'GRI 205-3',
+        name: 'Product Health & Safety Non-Compliance Incidents',
+        code: 'gri_416_2_safety_non_compliance',
+        standardCode: 'GRI 416-2',
+        categoryCode: 'social',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total incidents of non-compliance with regulations concerning product health and safety.'
+      }
+    ]
+  },
+  {
+    id: 'gri_417',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 417',
+    name: 'Marketing and Labeling 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance', 'Social'],
+    description:
+      'Compliance with product and service information, sustainability labeling, and responsible marketing standards.',
+    kpis: [
+      {
+        name: 'Product Labeling Non-Compliance Incidents',
+        code: 'gri_417_2_labeling_incidents',
+        standardCode: 'GRI 417-2',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Incidents of non-compliance concerning product and service information and labeling.'
+      },
+      {
+        name: 'Marketing Communications Non-Compliance',
+        code: 'gri_417_3_marketing_incidents',
+        standardCode: 'GRI 417-3',
+        categoryCode: 'governance',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Incidents of non-compliance concerning marketing, advertising, and sustainability claims.'
+      }
+    ]
+  },
+  {
+    id: 'gri_418',
+    framework: 'GRI',
+    series: 'Topic',
+    code: 'GRI 418',
+    name: 'Customer Privacy 2016',
+    pubDate: '10 Oct 2016',
+    pillars: ['Governance'],
+    description:
+      'Substantiated complaints concerning breaches of customer privacy and identified leaks, thefts, or losses of customer data.',
+    kpis: [
+      {
+        name: 'Substantiated Customer Privacy Complaints',
+        code: 'gri_418_1_privacy_complaints',
+        standardCode: 'GRI 418-1',
         categoryCode: 'governance',
         unit: 'Count',
         calculationMethod: 'count',
         preferredDirection: 'lower',
         isKPI: true,
-        description: 'Total number of confirmed incidents of corruption or bribery during the reporting period.'
+        description: 'Total substantiated complaints regarding breaches of customer data privacy.'
       },
       {
-        name: 'Independent Board Directors',
-        code: 'gri_2_9_independent_board',
-        standardCode: 'GRI 2-9',
+        name: 'Customer Data Leaks, Thefts & Breaches',
+        code: 'gri_418_1_data_breaches',
+        standardCode: 'GRI 418-1',
         categoryCode: 'governance',
-        unit: '%',
-        calculationMethod: 'average',
-        preferredDirection: 'higher',
+        unit: 'Count',
+        calculationMethod: 'count',
+        preferredDirection: 'lower',
         isKPI: true,
-        description: 'Percentage of non-executive, independent directors serving on the corporate board.'
+        description: 'Total identified leaks, thefts, or losses of customer personal data.'
       }
     ]
   },
 
-  // ==========================================
+  // =========================================================================
   // SASB STANDARDS (Sustainability Accounting Standards Board)
-  // ==========================================
+  // =========================================================================
   {
     id: 'sasb_industrial',
     framework: 'SASB',
+    series: 'Industry',
     code: 'SASB RT-IG',
     name: 'Industrial Machinery & Manufacturing',
+    pubDate: 'SASB 2023',
     pillars: ['Environmental', 'Social'],
     description:
       'Financially material sustainability disclosures for manufacturing and industrial operations covering energy, waste, and safety.',
@@ -430,8 +1557,10 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'sasb_tech',
     framework: 'SASB',
+    series: 'Industry',
     code: 'SASB TC-SI',
     name: 'Software & IT Services',
+    pubDate: 'SASB 2023',
     pillars: ['Environmental', 'Social', 'Governance'],
     description:
       'Material ESG indicators for technology enterprises covering data center energy, cybersecurity, and technical workforce diversity.',
@@ -485,23 +1614,14 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'sasb_financials',
     framework: 'SASB',
+    series: 'Industry',
     code: 'SASB FN-CB',
     name: 'Financials & Corporate Governance',
+    pubDate: 'SASB 2023',
     pillars: ['Governance', 'Environmental'],
     description:
       'Disclosures for financial services and corporate governance focusing on privacy, whistleblower resolution, and ESG portfolio coverage.',
     kpis: [
-      {
-        name: 'Customer Privacy Complaints Substantiated',
-        code: 'sasb_fn_cb_230a_1_privacy',
-        standardCode: 'FN-CB-230a.1',
-        categoryCode: 'governance',
-        unit: 'Count',
-        calculationMethod: 'count',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Total number of substantiated complaints regarding breaches of customer data privacy.'
-      },
       {
         name: 'Whistleblower & Ethics Cases Resolved',
         code: 'sasb_fn_cb_510a_2_whistleblower',
@@ -529,8 +1649,10 @@ const ESG_STANDARDS_CATALOG = [
   {
     id: 'sasb_consumer',
     framework: 'SASB',
+    series: 'Industry',
     code: 'SASB CG-EC',
     name: 'Consumer Goods & Supply Chain',
+    pubDate: 'SASB 2023',
     pillars: ['Environmental', 'Social'],
     description:
       'Addresses sustainable packaging, logistics emissions, and supplier ESG compliance audits across retail and consumer operations.',

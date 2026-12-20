@@ -40,6 +40,7 @@ const EsgManagement = () => {
 
   // Filters - Standards Tab
   const [stdFrameworkFilter, setStdFrameworkFilter] = useState('all'); // 'all' | 'GRI' | 'SASB'
+  const [stdSeriesFilter, setStdSeriesFilter] = useState('all'); // 'all' | 'Universal' | 'Sector' | 'Topic'
   const [stdSearch, setStdSearch] = useState('');
   const [expandedStandardIds, setExpandedStandardIds] = useState({});
 
@@ -182,13 +183,15 @@ const EsgManagement = () => {
 
   const filteredStandards = standards.filter(s => {
     const matchesFramework = stdFrameworkFilter === 'all' || s.framework === stdFrameworkFilter;
+    const matchesSeries = stdSeriesFilter === 'all' || s.series === stdSeriesFilter;
     const q = stdSearch.toLowerCase();
     const matchesSearch =
       s.name.toLowerCase().includes(q) ||
       s.code.toLowerCase().includes(q) ||
+      (s.series || '').toLowerCase().includes(q) ||
       s.description.toLowerCase().includes(q) ||
       s.kpis.some(k => k.name.toLowerCase().includes(q) || k.standardCode.toLowerCase().includes(q));
-    return matchesFramework && matchesSearch;
+    return matchesFramework && matchesSeries && matchesSearch;
   });
 
   const selectedKpiCount = standards
@@ -538,15 +541,18 @@ const EsgManagement = () => {
 
           {/* Framework Filter & Search Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xs">
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {[
-                { id: 'all', label: `All Standards (${standards.length})` },
+                { id: 'all', label: `All (${standards.length})` },
                 { id: 'GRI', label: `GRI Standards (${standards.filter(s => s.framework === 'GRI').length})` },
-                { id: 'SASB', label: `SASB Standards (${standards.filter(s => s.framework === 'SASB').length})` }
+                { id: 'SASB', label: `SASB (${standards.filter(s => s.framework === 'SASB').length})` }
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => setStdFrameworkFilter(tab.id)}
+                  onClick={() => {
+                    setStdFrameworkFilter(tab.id);
+                    if (tab.id === 'SASB') setStdSeriesFilter('all');
+                  }}
                   className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
                     stdFrameworkFilter === tab.id
                       ? 'bg-[var(--primary)] text-white shadow-xs'
@@ -556,6 +562,19 @@ const EsgManagement = () => {
                   {tab.label}
                 </button>
               ))}
+
+              {stdFrameworkFilter !== 'SASB' && (
+                <select
+                  value={stdSeriesFilter}
+                  onChange={(e) => setStdSeriesFilter(e.target.value)}
+                  className="ml-1 px-2.5 py-1.5 text-xs bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-[var(--text-main)]"
+                >
+                  <option value="all">All GRI Series</option>
+                  <option value="Universal">Universal Standards (GRI 1–3)</option>
+                  <option value="Sector">Sector Standards (GRI 11–14)</option>
+                  <option value="Topic">Topic Standards (GRI 101–418)</option>
+                </select>
+              )}
             </div>
 
             <div className="relative w-full sm:w-64">
@@ -607,6 +626,16 @@ const EsgManagement = () => {
                         <span className="font-mono text-xs font-bold text-[var(--text-main)]">
                           {std.code}
                         </span>
+                        {std.series && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--surface-container)] text-[var(--text-muted)] border border-[var(--border)]">
+                            {std.series}
+                          </span>
+                        )}
+                        {std.pubDate && (
+                          <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                            {std.pubDate}
+                          </span>
+                        )}
                         {isAdopted && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3" />
