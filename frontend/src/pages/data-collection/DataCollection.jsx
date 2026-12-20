@@ -575,9 +575,8 @@ const DataCollection = () => {
             <thead>
               <tr className="bg-[var(--surface-container)] border-b border-[var(--border)] text-[var(--text-muted)]">
                 <th className="py-3 px-4 font-semibold">Submission Name</th>
-                <th className="py-3 px-4 font-semibold">Reporting Period</th>
+                <th className="py-3 px-4 font-semibold">Submission Date</th>
                 <th className="py-3 px-4 font-semibold">Records</th>
-                <th className="py-3 px-4 font-semibold">Source</th>
                 <th className="py-3 px-4 font-semibold">Status</th>
                 <th className="py-3 px-4 font-semibold">Submitted By</th>
                 <th className="py-3 px-4 text-right font-semibold">Actions</th>
@@ -586,13 +585,13 @@ const DataCollection = () => {
             <tbody className="divide-y divide-[var(--border)]">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--text-muted)]">
+                  <td colSpan={6} className="py-8 text-center text-xs text-[var(--text-muted)]">
                     Loading submissions records...
                   </td>
                 </tr>
               ) : submissions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--text-muted)]">
+                  <td colSpan={6} className="py-8 text-center text-xs text-[var(--text-muted)]">
                     No submissions found matching criteria.
                   </td>
                 </tr>
@@ -604,15 +603,18 @@ const DataCollection = () => {
                       <div className="text-[11px] text-[var(--text-muted)] truncate max-w-xs">{sub.description}</div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-[var(--text-muted)]">
-                      {sub.reportingPeriodId?.periodName || 'N/A'}
+                      {sub.submittedAt || sub.createdAt
+                        ? new Date(sub.submittedAt || sub.createdAt).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric'
+                          })
+                        : '—'}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap font-mono">
                       <span className="px-2 py-0.5 rounded bg-[var(--surface-high)] text-[var(--text-main)] text-[11px]">
                         {sub.recordCount || 0} metrics
                       </span>
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap text-[var(--text-muted)]">
-                      {sub.source}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       {getStatusBadge(sub.status)}
