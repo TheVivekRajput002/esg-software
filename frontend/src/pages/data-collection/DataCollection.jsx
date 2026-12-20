@@ -46,8 +46,10 @@ const DataCollection = () => {
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
 
   // New Submission Form State (Controlled with useState)
+  const getTodayIso = () => new Date().toISOString().split('T')[0];
   const [formHeader, setFormHeader] = useState({
     submissionName: '',
+    submissionDate: getTodayIso(),
     reportingPeriodId: '',
     source: 'Manual Entry',
     description: '',
@@ -316,6 +318,7 @@ const DataCollection = () => {
     setBulkMappingResults([]);
     setFormHeader({
       submissionName: '',
+      submissionDate: getTodayIso(),
       reportingPeriodId: periods.find(p => p.isCurrent)?._id || (periods[0]?._id || ''),
       source: 'Manual Entry',
       description: '',
@@ -334,8 +337,10 @@ const DataCollection = () => {
         const items = res.data.data.items || [];
         setEditingSubmissionId(sub._id);
         setCorrectionReason(sub.rejectionReason || '');
+        const existingDate = sub.submittedAt || sub.createdAt;
         setFormHeader({
           submissionName: sub.submissionName || '',
+          submissionDate: existingDate ? new Date(existingDate).toISOString().split('T')[0] : getTodayIso(),
           reportingPeriodId: sub.reportingPeriodId?._id || sub.reportingPeriodId || '',
           source: sub.source || 'Manual Entry',
           description: sub.description || '',
@@ -425,6 +430,7 @@ const DataCollection = () => {
 
       const payload = {
         submissionName: formHeader.submissionName,
+        submissionDate: formHeader.submissionDate || getTodayIso(),
         reportingPeriodId: effectivePeriodId,
         source: 'Manual Entry',
         description: formHeader.description,
@@ -756,7 +762,7 @@ const DataCollection = () => {
 
               {/* Header Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block font-semibold text-[var(--text-main)] mb-1">
                     Submission Batch Title *
                   </label>
@@ -765,6 +771,19 @@ const DataCollection = () => {
                     value={formHeader.submissionName}
                     onChange={(e) => setFormHeader({ ...formHeader, submissionName: e.target.value })}
                     placeholder="e.g. FY26-Q3 Facility Energy & Climate Ledger"
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[var(--text-main)] mb-1">
+                    Submission Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={formHeader.submissionDate}
+                    onChange={(e) => setFormHeader({ ...formHeader, submissionDate: e.target.value })}
                     className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
                     required
                   />

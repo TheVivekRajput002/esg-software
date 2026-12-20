@@ -118,7 +118,7 @@ const getSubmissionById = async (req, res, next) => {
 // @route   POST /api/v1/submissions
 const createSubmission = async (req, res, next) => {
   try {
-    const { submissionName, reportingPeriodId, description, source, items = [], isDraft = false } = req.body;
+    const { submissionName, reportingPeriodId, description, source, submissionDate, items = [], isDraft = false } = req.body;
 
     if (!submissionName || !reportingPeriodId) {
       return res.status(400).json({
@@ -134,6 +134,13 @@ const createSubmission = async (req, res, next) => {
 
     const isActuallyDraft = isDraft === true || isDraft === 'true';
     const status = isActuallyDraft ? 'draft' : 'submitted';
+    const parsedDate = submissionDate ? new Date(submissionDate) : null;
+    const effectiveSubmittedAt =
+      parsedDate && !isNaN(parsedDate.getTime())
+        ? parsedDate
+        : isActuallyDraft
+          ? null
+          : new Date();
 
     const submission = await EsgSubmission.create({
       organizationId: orgId,
@@ -143,7 +150,7 @@ const createSubmission = async (req, res, next) => {
       source: source || 'Manual Entry',
       description: description || '',
       status,
-      submittedAt: isActuallyDraft ? null : new Date()
+      submittedAt: effectiveSubmittedAt
     });
 
     // Insert associated metric records
@@ -201,18 +208,26 @@ const updateSubmission = async (req, res, next) => {
       });
     }
 
-    const { submissionName, reportingPeriodId, description, source, items, isDraft } = req.body;
+    const { submissionName, reportingPeriodId, description, source, submissionDate, items, isDraft } = req.body;
     const prev = { ...submission.toObject() };
 
     if (submissionName) submission.submissionName = submissionName.trim();
     if (reportingPeriodId) submission.reportingPeriodId = reportingPeriodId;
     if (description !== undefined) submission.description = description;
     if (source) submission.source = source;
+    if (submissionDate) {
+      const parsedDate = new Date(submissionDate);
+      if (!isNaN(parsedDate.getTime())) {
+        submission.submittedAt = parsedDate;
+      }
+    }
 
     const isSubmitting = isDraft === false || isDraft === 'false';
     if (isSubmitting) {
       submission.status = 'submitted';
-      submission.submittedAt = new Date();
+      if (!submission.submittedAt) {
+        submission.submittedAt = new Date();
+      }
       submission.validationStatus = 'pending';
     }
 
