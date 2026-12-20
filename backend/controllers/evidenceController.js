@@ -6,6 +6,7 @@ const EsgData = require('../models/EsgData');
 const ReportingPeriod = require('../models/ReportingPeriod');
 const Organization = require('../models/Organization');
 const { autoMapFilenameToMetric } = require('../utils/evidenceMapper');
+const { extractDocumentText } = require('../utils/documentTextExtractor');
 const { logAuditAction } = require('../utils/auditLogger');
 
 const getBucket = () => {
@@ -231,9 +232,11 @@ const bulkUploadEvidence = async (req, res, next) => {
     let unmappedCount = 0;
 
     for (const file of req.files) {
-      const { metric, mappingMethod, matchConfidence } = autoMapFilenameToMetric(
+      const extractedText = await extractDocumentText(file);
+      const { metric, mappingMethod, matchConfidence, matchReason } = autoMapFilenameToMetric(
         file.originalname,
-        activeMetrics
+        activeMetrics,
+        extractedText
       );
 
       const gridFsFileId = await uploadBufferToGridFS(file, {
@@ -253,7 +256,8 @@ const bulkUploadEvidence = async (req, res, next) => {
         fileSize: file.size,
         gridFsFileId,
         mappingMethod,
-        matchConfidence
+        matchConfidence,
+        matchReason
       });
 
       if (metric) {
@@ -267,7 +271,8 @@ const bulkUploadEvidence = async (req, res, next) => {
         evidence: ev,
         mappedMetric: metric ? { _id: metric._id, name: metric.name, standardCode: metric.standardCode } : null,
         mappingMethod,
-        matchConfidence
+        matchConfidence,
+        matchReason
       });
     }
 

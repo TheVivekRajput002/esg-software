@@ -31,7 +31,7 @@ const evidenceSchema = new mongoose.Schema(
     },
     mappingMethod: {
       type: String,
-      enum: ['manual', 'auto_code', 'auto_keyword', 'unmapped'],
+      enum: ['manual', 'auto_code', 'auto_content', 'auto_keyword', 'unmapped'],
       default: 'manual'
     },
     matchConfidence: {
@@ -39,6 +39,7 @@ const evidenceSchema = new mongoose.Schema(
       enum: ['high', 'medium', 'unmapped'],
       default: 'high'
     },
+    matchReason: { type: String, default: '' },
     notes: { type: String, default: '' }
   },
   { timestamps: true }

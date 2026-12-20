@@ -60,6 +60,7 @@ const DataCollection = () => {
   const [formErrors, setFormErrors] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkMappingResults, setBulkMappingResults] = useState([]);
   const bulkUploadInputRef = useRef(null);
   const rowFileInputRefs = useRef({});
 
@@ -207,6 +208,7 @@ const DataCollection = () => {
       if (res.data.success) {
         const results = res.data.data?.results || [];
         toast.success(res.data.message);
+        setBulkMappingResults(results);
 
         // Auto-attach mapped files to matching KPI rows (or add rows for newly matched KPIs)
         setFormItems(prev => {
@@ -255,9 +257,63 @@ const DataCollection = () => {
     }
   };
 
+  const handleManualAssignBulkFile = async (evidenceId, fileName, metricId) => {
+    if (!metricId) return;
+    try {
+      const res = await api.patch(`/evidence/${evidenceId}/map`, { metricId });
+      if (res.data.success) {
+        const fullMetric = metrics.find(m => m._id === metricId);
+        toast.success(`Mapped "${fileName}" to ${fullMetric?.name || 'KPI'}`);
+
+        setBulkMappingResults(prev =>
+          prev.map(r =>
+            r.evidence._id === evidenceId
+              ? {
+                  ...r,
+                  mappedMetric: fullMetric
+                    ? { _id: fullMetric._id, name: fullMetric.name, standardCode: fullMetric.standardCode }
+                    : { _id: metricId, name: 'Selected KPI' },
+                  matchConfidence: 'high',
+                  matchReason: 'Manually assigned'
+                }
+              : r
+          )
+        );
+
+        setFormItems(prev => {
+          const updated = [...prev];
+          const existingIdx = updated.findIndex(it => it.metricId === metricId);
+          if (existingIdx !== -1) {
+            const currFiles = updated[existingIdx].evidenceFiles || [];
+            if (!currFiles.includes(fileName)) {
+              updated[existingIdx] = { ...updated[existingIdx], evidenceFiles: [...currFiles, fileName] };
+            }
+          } else {
+            const emptyIdx = updated.findIndex(it => !it.metricId && !it.value);
+            const newRow = {
+              metricId,
+              categoryId: fullMetric?.categoryId?._id || fullMetric?.categoryId || '',
+              value: '',
+              unit: fullMetric?.unit || '',
+              description: '',
+              evidenceFiles: [fileName],
+              pendingFiles: []
+            };
+            if (emptyIdx !== -1) updated[emptyIdx] = newRow;
+            else updated.push(newRow);
+          }
+          return updated;
+        });
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to map document');
+    }
+  };
+
   const handleOpenNewModal = () => {
     setEditingSubmissionId(null);
     setCorrectionReason('');
+    setBulkMappingResults([]);
     setFormHeader({
       submissionName: '',
       reportingPeriodId: periods.find(p => p.isCurrent)?._id || (periods[0]?._id || ''),
@@ -766,6 +822,63 @@ const DataCollection = () => {
                     </button>
                   </div>
                 </div>
+
+                {/* Bulk Upload Text-Parsing & Auto-Mapping Summary */}
+                {bulkMappingResults.length > 0 && (
+                  <div className="mb-3 p-3 rounded-xl bg-[var(--surface-container)] border border-[var(--border)] flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-[var(--text-main)]">
+                        Document Text Analysis & Auto-Mapping ({bulkMappingResults.length} file{bulkMappingResults.length > 1 ? 's' : ''})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setBulkMappingResults([])}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {bulkMappingResults.map((r) => (
+                        <div
+                          key={r.evidence._id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px]"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[var(--text-main)] truncate">
+                              {r.evidence.originalName}
+                            </div>
+                            {r.matchReason && (
+                              <div className="text-[10px] text-[var(--text-muted)] truncate">
+                                {r.matchReason}
+                              </div>
+                            )}
+                          </div>
+                          {r.mappedMetric ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                              → {r.mappedMetric.name} ({r.matchConfidence})
+                            </span>
+                          ) : (
+                            <select
+                              defaultValue=""
+                              onChange={(e) =>
+                                handleManualAssignBulkFile(r.evidence._id, r.evidence.originalName, e.target.value)
+                              }
+                              className="px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-900 text-[10px] font-semibold shrink-0"
+                            >
+                              <option value="" disabled>Unmapped — Assign KPI...</option>
+                              {metrics.map(m => (
+                                <option key={m._id} value={m._id}>
+                                  {m.name} ({m.unit})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-col gap-3">
                   {formItems.map((item, idx) => (
