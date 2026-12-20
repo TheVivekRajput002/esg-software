@@ -540,122 +540,153 @@ const Validation = () => {
               )}
 
               {/* Items Table with Checkboxes */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-[var(--text-main)] text-sm">
-                      Reported Line Items ({lineItems.length})
-                    </h4>
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      Tick items to mark as verified accurate
-                    </span>
-                  </div>
+              {(() => {
+                const isAlreadyValidated =
+                  activeSubmission.status === 'validated' || activeSubmission.status === 'approved';
 
-                  <button
-                    type="button"
-                    onClick={toggleSelectAll}
-                    className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] text-xs font-semibold hover:border-[var(--primary)] transition-colors flex items-center gap-1.5"
-                  >
-                    <CheckSquare className="w-3.5 h-3.5 text-[var(--primary)]" />
-                    <span>
-                      {checkedItemIds.size === lineItems.length ? 'Deselect All' : 'Tick All Items'}
-                    </span>
-                  </button>
-                </div>
+                return (
+                  <>
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-[var(--text-main)] text-sm">
+                            Reported Line Items ({lineItems.length})
+                          </h4>
+                          {!isAlreadyValidated && (
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              Tick items to mark as verified accurate
+                            </span>
+                          )}
+                        </div>
 
-                <div className="rounded-xl border border-[var(--border)] overflow-hidden">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-[var(--surface-container)] border-b border-[var(--border)] text-[var(--text-muted)]">
-                        <th className="py-2.5 px-3 w-10 text-center font-semibold">Tick</th>
-                        <th className="py-2.5 px-3 font-semibold">Metric Name</th>
-                        <th className="py-2.5 px-3 font-semibold">Pillar</th>
-                        <th className="py-2.5 px-3 font-semibold">Value</th>
-                        <th className="py-2.5 px-3 font-semibold">Unit</th>
-                        <th className="py-2.5 px-3 font-semibold">Evidence Attachment</th>
-                        <th className="py-2.5 px-3 font-semibold">Line Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border)]">
-                      {lineItems.map((item) => {
-                        const isChecked = checkedItemIds.has(item._id);
-
-                        return (
-                          <tr
-                            key={item._id}
-                            className={`transition-colors cursor-pointer ${
-                              isChecked ? 'bg-emerald-50/30 hover:bg-emerald-50/50' : 'hover:bg-[var(--surface-container)]'
-                            }`}
-                            onClick={() => toggleItemCheck(item._id)}
+                        {!isAlreadyValidated && canValidate && (
+                          <button
+                            type="button"
+                            onClick={toggleSelectAll}
+                            className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] text-xs font-semibold hover:border-[var(--primary)] transition-colors flex items-center gap-1.5"
                           >
-                            <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleItemCheck(item._id)}
-                                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                              />
-                            </td>
+                            <CheckSquare className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            <span>
+                              {checkedItemIds.size === lineItems.length ? 'Deselect All' : 'Tick All Items'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
 
-                            <td className="py-2.5 px-3 font-semibold text-[var(--text-main)]">
-                              {item.metricId?.name || 'ESG Metric'}
-                            </td>
-
-                            <td className="py-2.5 px-3">
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[var(--surface-container)] border border-[var(--border)]">
-                                {item.categoryId?.name || 'Environmental'}
-                              </span>
-                            </td>
-
-                            <td className="py-2.5 px-3 font-mono font-bold text-sm text-[var(--text-main)]">
-                              {item.value}
-                            </td>
-
-                            <td className="py-2.5 px-3 text-[var(--text-muted)]">{item.unit}</td>
-
-                            <td className="py-2.5 px-3">
-                              {item.evidenceFiles && item.evidenceFiles.length > 0 ? (
-                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                  <FileText className="w-3.5 h-3.5" />
-                                  {item.evidenceFiles[0]}
-                                </span>
-                              ) : (
-                                <span className="text-[var(--text-muted)] italic">No file attached</span>
+                      <div className="rounded-xl border border-[var(--border)] overflow-hidden">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-[var(--surface-container)] border-b border-[var(--border)] text-[var(--text-muted)]">
+                              {!isAlreadyValidated && (
+                                <th className="py-2.5 px-3 w-10 text-center font-semibold">Tick</th>
                               )}
-                            </td>
+                              <th className="py-2.5 px-3 font-semibold">Metric Name</th>
+                              <th className="py-2.5 px-3 font-semibold">Pillar</th>
+                              <th className="py-2.5 px-3 font-semibold">Value</th>
+                              <th className="py-2.5 px-3 font-semibold">Unit</th>
+                              <th className="py-2.5 px-3 font-semibold">Evidence Attachment</th>
+                              <th className="py-2.5 px-3 font-semibold">Line Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--border)]">
+                            {lineItems.map((item) => {
+                              const isChecked = checkedItemIds.has(item._id);
 
-                            <td className="py-2.5 px-3">
-                              {isChecked ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                  <Check className="w-3 h-3" /> Validated
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                  Pending Tick
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                              return (
+                                <tr
+                                  key={item._id}
+                                  className={`transition-colors ${
+                                    isAlreadyValidated
+                                      ? 'hover:bg-[var(--surface-container)]/50'
+                                      : isChecked
+                                        ? 'cursor-pointer bg-emerald-50/30 hover:bg-emerald-50/50'
+                                        : 'cursor-pointer hover:bg-[var(--surface-container)]'
+                                  }`}
+                                  onClick={() => {
+                                    if (!isAlreadyValidated) toggleItemCheck(item._id);
+                                  }}
+                                >
+                                  {!isAlreadyValidated && (
+                                    <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => toggleItemCheck(item._id)}
+                                        className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                      />
+                                    </td>
+                                  )}
 
-              {/* Validator Notes & Signoff */}
-              <div className="flex flex-col gap-1.5 mt-2">
-                <label className="font-semibold text-[var(--text-main)]">
-                  Validator Verification Notes & Quality Signoff:
-                </label>
-                <textarea
-                  rows={2}
-                  value={validatorNotes}
-                  onChange={(e) => setValidatorNotes(e.target.value)}
-                  placeholder="Record cross-checking details, invoice references, or verification remarks..."
-                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--primary)]"
-                />
-              </div>
+                                  <td className="py-2.5 px-3 font-semibold text-[var(--text-main)]">
+                                    {item.metricId?.name || 'ESG Metric'}
+                                  </td>
+
+                                  <td className="py-2.5 px-3">
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[var(--surface-container)] border border-[var(--border)]">
+                                      {item.categoryId?.name || 'Environmental'}
+                                    </span>
+                                  </td>
+
+                                  <td className="py-2.5 px-3 font-mono font-bold text-sm text-[var(--text-main)]">
+                                    {item.value}
+                                  </td>
+
+                                  <td className="py-2.5 px-3 text-[var(--text-muted)]">{item.unit}</td>
+
+                                  <td className="py-2.5 px-3">
+                                    {item.evidenceFiles && item.evidenceFiles.length > 0 ? (
+                                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                        <FileText className="w-3.5 h-3.5" />
+                                        {item.evidenceFiles[0]}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[var(--text-muted)] italic">No file attached</span>
+                                    )}
+                                  </td>
+
+                                  <td className="py-2.5 px-3">
+                                    {isAlreadyValidated || isChecked ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        <Check className="w-3 h-3" /> {activeSubmission.status === 'approved' ? 'Approved' : 'Validated'}
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                        Pending Tick
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Validator Notes & Signoff */}
+                    <div className="flex flex-col gap-1.5 mt-2">
+                      <label className="font-semibold text-[var(--text-main)]">
+                        Validator Verification Notes & Quality Signoff:
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={validatorNotes}
+                        readOnly={isAlreadyValidated}
+                        disabled={isAlreadyValidated}
+                        onChange={(e) => setValidatorNotes(e.target.value)}
+                        placeholder={
+                          isAlreadyValidated
+                            ? 'No verification notes recorded.'
+                            : 'Record cross-checking details, invoice references, or verification remarks...'
+                        }
+                        className={`w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--primary)] ${
+                          isAlreadyValidated ? 'opacity-80 cursor-not-allowed' : ''
+                        }`}
+                      />
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Display if already validated */}
               {activeSubmission.validatedBy && (
@@ -673,7 +704,7 @@ const Validation = () => {
 
             {/* Modal Footer */}
             <div className="p-4 border-t border-[var(--border)] bg-[var(--surface)] flex items-center justify-between gap-3">
-              {canValidate ? (
+              {canValidate && activeSubmission.status !== 'validated' && activeSubmission.status !== 'approved' ? (
                 <button
                   type="button"
                   onClick={() => handleOpenFlagModal()}
@@ -682,7 +713,18 @@ const Validation = () => {
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>Flag for Correction</span>
                 </button>
-              ) : <div />}
+              ) : (
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  {(activeSubmission.status === 'validated' || activeSubmission.status === 'approved') && (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>
+                        {activeSubmission.status === 'approved' ? 'Submission Approved' : 'Already Validated'}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 <button
@@ -693,7 +735,7 @@ const Validation = () => {
                   Close
                 </button>
 
-                {canValidate && (
+                {canValidate && activeSubmission.status !== 'validated' && activeSubmission.status !== 'approved' && (
                   <button
                     type="button"
                     disabled={processing}
