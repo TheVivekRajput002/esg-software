@@ -212,11 +212,14 @@ const EsgManagement = () => {
     }
     const isGri = framework === 'GRI';
     const isSasb = framework === 'SASB';
+    const isDefra = framework === 'UK DEFRA';
     const colorClass = isGri
       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
       : isSasb
         ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-        : 'bg-sky-50 text-sky-700 border-sky-200';
+        : isDefra
+          ? 'bg-teal-50 text-teal-700 border-teal-200'
+          : 'bg-sky-50 text-sky-700 border-sky-200';
     return (
       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border font-mono ${colorClass}`}>
         {code || framework}
@@ -363,6 +366,7 @@ const EsgManagement = () => {
                 <option value="all">All Frameworks</option>
                 <option value="GRI">GRI Standards</option>
                 <option value="SASB">SASB Standards</option>
+                <option value="UK DEFRA">UK DEFRA</option>
                 <option value="TCFD">TCFD</option>
                 <option value="Custom">Custom Metrics</option>
               </select>
@@ -531,13 +535,14 @@ const EsgManagement = () => {
               {[
                 { id: 'all', label: `All (${standards.length})` },
                 { id: 'GRI', label: `GRI Standards (${standards.filter(s => s.framework === 'GRI').length})` },
-                { id: 'SASB', label: `SASB (${standards.filter(s => s.framework === 'SASB').length})` }
+                { id: 'SASB', label: `SASB (${standards.filter(s => s.framework === 'SASB').length})` },
+                { id: 'UK DEFRA', label: `UK DEFRA (${standards.filter(s => s.framework === 'UK DEFRA').length})` }
               ].map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => {
                     setStdFrameworkFilter(tab.id);
-                    if (tab.id === 'SASB') setStdSeriesFilter('all');
+                    if (tab.id !== 'all' && tab.id !== 'GRI') setStdSeriesFilter('all');
                   }}
                   className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
                     stdFrameworkFilter === tab.id
@@ -549,7 +554,7 @@ const EsgManagement = () => {
                 </button>
               ))}
 
-              {stdFrameworkFilter !== 'SASB' && (
+              {(stdFrameworkFilter === 'all' || stdFrameworkFilter === 'GRI') && (
                 <select
                   value={stdSeriesFilter}
                   onChange={(e) => setStdSeriesFilter(e.target.value)}
@@ -583,6 +588,7 @@ const EsgManagement = () => {
               const isExpanded = !!expandedStandardIds[std.id];
               const visibleKpis = isExpanded ? std.kpis : std.kpis.slice(0, 3);
               const isGri = std.framework === 'GRI';
+              const isDefra = std.framework === 'UK DEFRA';
 
               return (
                 <div
@@ -604,7 +610,9 @@ const EsgManagement = () => {
                           className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase border ${
                             isGri
                               ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                              : 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                              : isDefra
+                                ? 'bg-teal-100 text-teal-800 border-teal-200'
+                                : 'bg-indigo-100 text-indigo-800 border-indigo-200'
                           }`}
                         >
                           {std.framework}
@@ -781,6 +789,7 @@ const EsgManagement = () => {
                     <option value="">Custom / Internal</option>
                     <option value="GRI">GRI Standard</option>
                     <option value="SASB">SASB Standard</option>
+                    <option value="UK DEFRA">UK DEFRA</option>
                     <option value="TCFD">TCFD</option>
                   </select>
                 </div>

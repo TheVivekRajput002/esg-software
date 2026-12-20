@@ -1691,6 +1691,227 @@ const ESG_STANDARDS_CATALOG = [
         description: 'Percentage of Tier 1 suppliers audited for labor, environmental, and ethics compliance.'
       }
     ]
+  },
+
+  // =========================================================================
+  // UK DEFRA STANDARDS (UK Government GHG Conversion Factors & SECR Guidelines)
+  // =========================================================================
+  {
+    id: 'ukdefra_ghg_s1',
+    framework: 'UK DEFRA',
+    series: 'SECR / GHG',
+    code: 'UK DEFRA Scope 1',
+    name: 'Direct Emissions, Fuels & Company Fleet',
+    pubDate: 'DEFRA 2025',
+    pillars: ['Environmental'],
+    description:
+      'UK Government DEFRA / DESNZ Scope 1 conversion factor disclosures for stationary fuels, natural gas, company vehicles, and refrigerants.',
+    kpis: [
+      {
+        name: 'Stationary Fuel Combustion Emissions (DEFRA)',
+        code: 'ukdefra_s1_stationary_fuels',
+        standardCode: 'DEFRA S1-Fuels',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Direct Scope 1 GHG emissions from natural gas, diesel, LPG, and fuel oil boilers using UK DEFRA factors.'
+      },
+      {
+        name: 'Company-Owned Fleet & Vehicle Emissions (DEFRA)',
+        code: 'ukdefra_s1_company_fleet',
+        standardCode: 'DEFRA S1-Fleet',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Direct emissions from owned or leased passenger cars, vans, and HGVs calculated via DEFRA distance/fuel factors.'
+      },
+      {
+        name: 'Fugitive Refrigerant & Process Emissions (DEFRA)',
+        code: 'ukdefra_s1_refrigerants',
+        standardCode: 'DEFRA S1-Fugitive',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Scope 1 fugitive GHG emissions from air-conditioning and refrigeration top-ups (HFCs/PFCs).'
+      },
+      {
+        name: 'Natural Gas Consumption (SECR)',
+        code: 'ukdefra_s1_natural_gas_kwh',
+        standardCode: 'DEFRA S1-Gas',
+        categoryCode: 'environmental',
+        unit: 'kWh',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total UK and global natural gas energy consumption reported in kWh for SECR compliance.'
+      }
+    ]
+  },
+  {
+    id: 'ukdefra_ghg_s2',
+    framework: 'UK DEFRA',
+    series: 'SECR / GHG',
+    code: 'UK DEFRA Scope 2',
+    name: 'UK Grid Electricity & SECR Energy Intensity',
+    pubDate: 'DEFRA 2025',
+    pillars: ['Environmental'],
+    description:
+      'Mandatory UK Streamlined Energy & Carbon Reporting (SECR) disclosures for grid electricity, location/market-based GHG, and intensity ratios.',
+    kpis: [
+      {
+        name: 'UK Grid Electricity Consumption (SECR)',
+        code: 'ukdefra_s2_electricity_kwh',
+        standardCode: 'DEFRA S2-Elec',
+        categoryCode: 'environmental',
+        unit: 'kWh',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Total purchased grid electricity in kWh for UK SECR statutory energy reporting.'
+      },
+      {
+        name: 'Scope 2 Location-Based Electricity GHG (DEFRA)',
+        code: 'ukdefra_s2_location_ghg',
+        standardCode: 'DEFRA S2-Loc',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Indirect GHG emissions from electricity calculated using UK DEFRA grid average conversion factors.'
+      },
+      {
+        name: 'Scope 2 Market-Based Electricity GHG (DEFRA)',
+        code: 'ukdefra_s2_market_ghg',
+        standardCode: 'DEFRA S2-Mkt',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Indirect electricity emissions reflecting REGO-backed renewable tariffs and supplier-specific factors.'
+      },
+      {
+        name: 'SECR Carbon Intensity Ratio',
+        code: 'ukdefra_secr_intensity',
+        standardCode: 'DEFRA SECR-Int',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e/£M',
+        calculationMethod: 'average',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Mandatory SECR intensity metric expressing Scope 1 & 2 emissions per £1M turnover.'
+      }
+    ]
+  },
+  {
+    id: 'ukdefra_ghg_s3',
+    framework: 'UK DEFRA',
+    series: 'SECR / GHG',
+    code: 'UK DEFRA Scope 3',
+    name: 'Business Travel, Commuting & WTT Emissions',
+    pubDate: 'DEFRA 2025',
+    pillars: ['Environmental'],
+    description:
+      'DEFRA Scope 3 conversion factor disclosures covering business travel (flights, rail, grey fleet), homeworking, commuting, and T&D/WTT losses.',
+    kpis: [
+      {
+        name: 'Business Travel Emissions (Air, Rail & Grey Fleet)',
+        code: 'ukdefra_s3_business_travel',
+        standardCode: 'DEFRA S3-Travel',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Scope 3 emissions from employee business flights, rail, taxis, hotels, and reimbursed personal mileage.'
+      },
+      {
+        name: 'Employee Commuting & Homeworking Emissions',
+        code: 'ukdefra_s3_commuting_homeworking',
+        standardCode: 'DEFRA S3-Commute',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Emissions from daily employee commuting and remote homeworking using DEFRA per-FTE factors.'
+      },
+      {
+        name: 'Well-to-Tank (WTT) & T&D Losses Emissions',
+        code: 'ukdefra_s3_wtt_td',
+        standardCode: 'DEFRA S3-WTT',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Upstream fuel Well-to-Tank (WTT) and electricity Transmission & Distribution (T&D) loss emissions.'
+      },
+      {
+        name: 'Freight & Upstream Distribution Emissions (DEFRA)',
+        code: 'ukdefra_s3_freight',
+        standardCode: 'DEFRA S3-Freight',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Emissions from third-party road, sea, and air freight transport measured in tonne-km.'
+      }
+    ]
+  },
+  {
+    id: 'ukdefra_waste_water',
+    framework: 'UK DEFRA',
+    series: 'Resources',
+    code: 'UK DEFRA Resources',
+    name: 'Water Supply, Treatment & Waste Disposal GHG',
+    pubDate: 'DEFRA 2025',
+    pillars: ['Environmental'],
+    description:
+      'UK DEFRA environmental reporting disclosures for water supply/treatment emissions and operational waste disposal pathways.',
+    kpis: [
+      {
+        name: 'Water Supply & Wastewater Treatment Emissions',
+        code: 'ukdefra_env_water_ghg',
+        standardCode: 'DEFRA Env-Water',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'GHG emissions associated with potable water supply and municipal wastewater treatment (DEFRA m³ factors).'
+      },
+      {
+        name: 'Landfill & Incineration Waste Emissions (DEFRA)',
+        code: 'ukdefra_env_waste_ghg',
+        standardCode: 'DEFRA Env-Waste',
+        categoryCode: 'environmental',
+        unit: 'MT CO2e',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'GHG emissions from commercial waste sent to landfill, combustion, or anaerobic digestion.'
+      },
+      {
+        name: 'Closed-Loop & Open-Loop Recycled Waste Share',
+        code: 'ukdefra_env_recycled_share',
+        standardCode: 'DEFRA Env-Recycle',
+        categoryCode: 'environmental',
+        unit: '%',
+        calculationMethod: 'average',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'Percentage of operational waste processed through DEFRA closed-loop or open-loop recycling.'
+      }
+    ]
   }
 ];
 
