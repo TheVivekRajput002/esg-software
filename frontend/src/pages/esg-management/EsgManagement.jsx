@@ -499,20 +499,6 @@ const EsgManagement = () => {
 
             {canConfigure && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleSelectFrameworkBulk('GRI')}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] hover:border-emerald-500 text-xs font-semibold text-[var(--text-main)] transition-colors"
-                >
-                  Select All GRI
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectFrameworkBulk('SASB')}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] hover:border-indigo-500 text-xs font-semibold text-[var(--text-main)] transition-colors"
-                >
-                  Select All SASB
-                </button>
                 {selectedStandardIds.length > 0 && (
                   <button
                     type="button"

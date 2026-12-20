@@ -843,15 +843,6 @@ Next steps: begin Scope 3 measurement, set a science-based net-zero pathway, mai
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Link
-                      to="/evidence"
-                      onClick={() => setIsGenerateOpen(false)}
-                      className="px-3 py-1.5 rounded-lg border border-[var(--border)] hover:border-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <FolderCheck className="w-3.5 h-3.5" />
-                      <span>Open Full Evidence Vault</span>
-                    </Link>
-
                     <input
                       ref={modalBulkRef}
                       type="file"

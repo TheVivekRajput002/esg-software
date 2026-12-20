@@ -6,7 +6,6 @@ import {
   BarChart3,
   Target,
   FileSpreadsheet,
-  FolderCheck,
   CheckCircle2,
   ShieldAlert,
   Sliders,
@@ -84,11 +83,6 @@ const Sidebar = ({ isOpen, onClose }) => {
           <NavLink to="/targets" className={linkClass} onClick={onClose}>
             <Target className="w-4 h-4 shrink-0" />
             <span className="flex-1">Target Management</span>
-          </NavLink>
-
-          <NavLink to="/evidence" className={linkClass} onClick={onClose}>
-            <FolderCheck className="w-4 h-4 shrink-0" />
-            <span className="flex-1">Evidence Vault</span>
           </NavLink>
 
           <NavLink to="/reporting" className={linkClass} onClick={onClose}>
