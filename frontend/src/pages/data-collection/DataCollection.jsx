@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   UploadCloud,
   Plus,
@@ -16,7 +16,9 @@ import {
   RefreshCw,
   FileCheck,
   ShieldCheck,
-  Pencil
+  Pencil,
+  Paperclip,
+  Loader2
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -53,10 +55,13 @@ const DataCollection = () => {
   });
 
   const [formItems, setFormItems] = useState([
-    { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [] }
+    { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }
   ]);
   const [formErrors, setFormErrors] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const bulkUploadInputRef = useRef(null);
+  const rowFileInputRefs = useRef({});
 
   const canApprove = role === 'platform_admin' || role === 'org_admin';
   const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager';
@@ -139,12 +144,114 @@ const DataCollection = () => {
   };
 
   const addFormRow = () => {
-    setFormItems([...formItems, { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [] }]);
+    setFormItems([...formItems, { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }]);
   };
 
   const removeFormRow = (index) => {
     if (formItems.length > 1) {
       setFormItems(formItems.filter((_, i) => i !== index));
+    }
+  };
+
+  const handleRowFileSelect = (index, fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+    setFormItems(prev => {
+      const updated = [...prev];
+      const existingPending = updated[index].pendingFiles || [];
+      const existingNames = updated[index].evidenceFiles || [];
+      updated[index] = {
+        ...updated[index],
+        pendingFiles: [...existingPending, ...files],
+        evidenceFiles: [...new Set([...existingNames, ...files.map(f => f.name)])]
+      };
+      return updated;
+    });
+    if (rowFileInputRefs.current[index]) {
+      rowFileInputRefs.current[index].value = '';
+    }
+  };
+
+  const handleRemoveRowFile = (rowIndex, fileName) => {
+    setFormItems(prev => {
+      const updated = [...prev];
+      updated[rowIndex] = {
+        ...updated[rowIndex],
+        evidenceFiles: (updated[rowIndex].evidenceFiles || []).filter(n => n !== fileName),
+        pendingFiles: (updated[rowIndex].pendingFiles || []).filter(f => f.name !== fileName)
+      };
+      return updated;
+    });
+  };
+
+  const handleBulkEvidenceUpload = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const effectivePeriodId =
+      formHeader.reportingPeriodId ||
+      periods.find(p => p.isCurrent)?._id ||
+      periods[0]?._id ||
+      '';
+
+    try {
+      setBulkUploading(true);
+      const fd = new FormData();
+      if (effectivePeriodId) fd.append('periodId', effectivePeriodId);
+      files.forEach(f => fd.append('files', f));
+
+      const res = await api.post('/evidence/bulk-upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (res.data.success) {
+        const results = res.data.data?.results || [];
+        toast.success(res.data.message);
+
+        // Auto-attach mapped files to matching KPI rows (or add rows for newly matched KPIs)
+        setFormItems(prev => {
+          let updated = [...prev];
+          for (const r of results) {
+            if (!r.mappedMetric?._id) continue;
+            const mId = r.mappedMetric._id;
+            const fileName = r.evidence.originalName;
+            const fullMetric = metrics.find(m => m._id === mId);
+
+            const existingIdx = updated.findIndex(it => it.metricId === mId);
+            if (existingIdx !== -1) {
+              const currFiles = updated[existingIdx].evidenceFiles || [];
+              if (!currFiles.includes(fileName)) {
+                updated[existingIdx] = {
+                  ...updated[existingIdx],
+                  evidenceFiles: [...currFiles, fileName]
+                };
+              }
+            } else {
+              const emptyIdx = updated.findIndex(it => !it.metricId && !it.value);
+              const newRow = {
+                metricId: mId,
+                categoryId: fullMetric?.categoryId?._id || fullMetric?.categoryId || '',
+                value: '',
+                unit: fullMetric?.unit || '',
+                description: '',
+                evidenceFiles: [fileName],
+                pendingFiles: []
+              };
+              if (emptyIdx !== -1) {
+                updated[emptyIdx] = newRow;
+              } else {
+                updated.push(newRow);
+              }
+            }
+          }
+          return updated;
+        });
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Bulk evidence upload failed');
+    } finally {
+      setBulkUploading(false);
+      if (bulkUploadInputRef.current) bulkUploadInputRef.current.value = '';
     }
   };
 
@@ -158,7 +265,7 @@ const DataCollection = () => {
       description: '',
       isDraft: false
     });
-    setFormItems([{ metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [] }]);
+    setFormItems([{ metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }]);
     setFormErrors('');
     setIsNewModalOpen(true);
   };
@@ -186,11 +293,12 @@ const DataCollection = () => {
               value: it.value !== undefined && it.value !== null ? String(it.value) : '',
               unit: it.unit || it.metricId?.unit || '',
               description: it.description || '',
-              evidenceFiles: Array.isArray(it.evidenceFiles) ? it.evidenceFiles : []
+              evidenceFiles: Array.isArray(it.evidenceFiles) ? it.evidenceFiles : [],
+              pendingFiles: []
             }))
           );
         } else {
-          setFormItems([{ metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [] }]);
+          setFormItems([{ metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }]);
         }
         setFormErrors('');
         setIsDetailsOpen(false);
@@ -213,8 +321,14 @@ const DataCollection = () => {
       return;
     }
 
-    if (!formHeader.reportingPeriodId) {
-      setFormErrors('Please select a reporting period.');
+    const effectivePeriodId =
+      formHeader.reportingPeriodId ||
+      periods.find(p => p.isCurrent)?._id ||
+      periods[0]?._id ||
+      '';
+
+    if (!effectivePeriodId) {
+      setFormErrors('No active reporting cycle found. Please configure a reporting period in Settings.');
       return;
     }
 
@@ -239,15 +353,29 @@ const DataCollection = () => {
 
     try {
       setSubmitting(true);
+
+      // Upload any attached row documents to MongoDB GridFS Evidence Vault
+      for (const it of formItems) {
+        if (it.metricId && it.pendingFiles && it.pendingFiles.length > 0) {
+          const fd = new FormData();
+          fd.append('periodId', effectivePeriodId);
+          fd.append('metricId', it.metricId);
+          it.pendingFiles.forEach(f => fd.append('files', f));
+          await api.post('/evidence/upload', fd, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          });
+        }
+      }
+
       const payload = {
         submissionName: formHeader.submissionName,
-        reportingPeriodId: formHeader.reportingPeriodId,
-        source: formHeader.source,
+        reportingPeriodId: effectivePeriodId,
+        source: 'Manual Entry',
         description: formHeader.description,
         isDraft: isSavingAsDraft,
         items: formItems
           .filter(it => it.metricId)
-          .map(it => ({
+          .map(({ pendingFiles, ...it }) => ({
             ...it,
             value: it.value !== '' ? Number(it.value) : 0
           }))
@@ -261,17 +389,18 @@ const DataCollection = () => {
       }
 
       if (res.data.success) {
+        toast.success(isSavingAsDraft ? 'Draft saved successfully!' : 'Submission sent for validation!');
         setIsNewModalOpen(false);
         setEditingSubmissionId(null);
         // Reset form
         setFormHeader({
           submissionName: '',
-          reportingPeriodId: periods.find(p => p.isCurrent)?._id || '',
+          reportingPeriodId: periods.find(p => p.isCurrent)?._id || (periods[0]?._id || ''),
           source: 'Manual Entry',
           description: '',
           isDraft: false
         });
-        setFormItems([{ metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [] }]);
+        setFormItems([{ metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }]);
         fetchSubmissions();
       }
     } catch (err) {
@@ -569,7 +698,7 @@ const DataCollection = () => {
 
               {/* Header Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block font-semibold text-[var(--text-main)] mb-1">
                     Submission Batch Title *
                   </label>
@@ -580,38 +709,6 @@ const DataCollection = () => {
                     placeholder="e.g. FY26-Q3 Facility Energy & Climate Ledger"
                     className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
                     required
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[var(--text-main)] mb-1">
-                    Reporting Cycle *
-                  </label>
-                  <select
-                    value={formHeader.reportingPeriodId}
-                    onChange={(e) => setFormHeader({ ...formHeader, reportingPeriodId: e.target.value })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                    required
-                  >
-                    <option value="">Select Cycle...</option>
-                    {periods.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.periodName} ({p.status})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[var(--text-main)] mb-1">
-                    Data Source
-                  </label>
-                  <input
-                    type="text"
-                    value={formHeader.source}
-                    onChange={(e) => setFormHeader({ ...formHeader, source: e.target.value })}
-                    placeholder="e.g. SCADA Meters, Utility Invoices, HRIS"
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
@@ -631,16 +728,41 @@ const DataCollection = () => {
 
               {/* Line Items Section */}
               <div className="mt-2 pt-4 border-t border-[var(--border)]">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h4 className="font-bold text-[var(--text-main)]">Measured ESG Metrics Line Items</h4>
-                  <button
-                    type="button"
-                    onClick={addFormRow}
-                    className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] hover:border-[var(--primary)] text-[var(--primary)] text-xs font-semibold flex items-center gap-1 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Metric Item</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={bulkUploadInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
+                      className="hidden"
+                      onChange={(e) => handleBulkEvidenceUpload(e.target.files)}
+                    />
+                    <button
+                      type="button"
+                      disabled={bulkUploading}
+                      onClick={() => bulkUploadInputRef.current?.click()}
+                      className="px-2.5 py-1 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-50"
+                      title="Upload multiple evidence files in bulk and auto-map to KPIs"
+                    >
+                      {bulkUploading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <UploadCloud className="w-3.5 h-3.5" />
+                      )}
+                      <span>{bulkUploading ? 'Uploading...' : 'Bulk Upload'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={addFormRow}
+                      className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] hover:border-[var(--primary)] text-[var(--primary)] text-xs font-semibold flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Metric Item</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-3">
@@ -712,8 +834,8 @@ const DataCollection = () => {
                           />
                         </div>
 
-                        {/* Description / Evidence File */}
-                        <div className="sm:col-span-3">
+                        {/* Description / Attach Evidence */}
+                        <div className="sm:col-span-2">
                           <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
                             Line Item Notes
                           </label>
@@ -726,16 +848,56 @@ const DataCollection = () => {
                           />
                         </div>
 
-                        <div>
+                        <div className="sm:col-span-2">
                           <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                            Evidence Attachment
+                            Attach Evidence (Documents)
                           </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. statement_q3.pdf"
-                            onChange={(e) => handleItemChange(idx, 'evidenceFiles', [e.target.value])}
-                            className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-xs"
-                          />
+                          <div className="flex flex-col gap-1.5">
+                            <input
+                              ref={(el) => {
+                                rowFileInputRefs.current[idx] = el;
+                              }}
+                              type="file"
+                              multiple
+                              accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
+                              className="hidden"
+                              onChange={(e) => handleRowFileSelect(idx, e.target.files)}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => rowFileInputRefs.current[idx]?.click()}
+                              className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-lg text-xs font-medium text-[var(--text-main)] flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              <Paperclip className="w-3.5 h-3.5 text-[var(--primary)]" />
+                              <span>
+                                {(item.evidenceFiles || []).length > 0
+                                  ? `Attach More (${item.evidenceFiles.length} attached)`
+                                  : 'Choose Document(s)...'}
+                              </span>
+                            </button>
+
+                            {(item.evidenceFiles || []).length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {item.evidenceFiles.map((fname, fi) => (
+                                  <span
+                                    key={fi}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium max-w-full"
+                                  >
+                                    <FileText className="w-3 h-3 shrink-0" />
+                                    <span className="truncate max-w-[140px]">{fname}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveRowFile(idx, fname)}
+                                      className="text-emerald-700 hover:text-red-600"
+                                      title="Remove file"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
