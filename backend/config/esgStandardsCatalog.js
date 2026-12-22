@@ -1694,222 +1694,486 @@ const ESG_STANDARDS_CATALOG = [
   },
 
   // =========================================================================
-  // UK DEFRA STANDARDS (UK Government GHG Conversion Factors & SECR Guidelines)
+  // UK DEFRA STANDARDS (SECR 2019 Guidelines, ERG 2019 & 2006 KPI Guidelines)
   // =========================================================================
   {
-    id: 'ukdefra_ghg_s1',
+    id: 'ukdefra_secr_2019',
     framework: 'UK DEFRA',
-    series: 'SECR / GHG',
-    code: 'UK DEFRA Scope 1',
-    name: 'Direct Emissions, Fuels & Company Fleet',
-    pubDate: 'DEFRA 2025',
-    pillars: ['Environmental'],
+    series: 'SECR / 2019',
+    code: 'UK DEFRA SECR',
+    name: 'Streamlined Energy & Carbon Reporting (SECR-01 to SECR-09)',
+    pubDate: '2019 Guidelines',
+    pillars: ['Environmental', 'Governance'],
     description:
-      'UK Government DEFRA / DESNZ Scope 1 conversion factor disclosures for stationary fuels, natural gas, company vehicles, and refrigerants.',
+      'Mandatory UK SECR disclosures covering global/UK energy use, Scope 1, Scope 2, Scope 3 business travel, intensity ratios, UK share, prior-year comparatives, efficiency actions, and methodology.',
     kpis: [
       {
-        name: 'Stationary Fuel Combustion Emissions (DEFRA)',
-        code: 'ukdefra_s1_stationary_fuels',
-        standardCode: 'DEFRA S1-Fuels',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Direct Scope 1 GHG emissions from natural gas, diesel, LPG, and fuel oil boilers using UK DEFRA factors.'
-      },
-      {
-        name: 'Company-Owned Fleet & Vehicle Emissions (DEFRA)',
-        code: 'ukdefra_s1_company_fleet',
-        standardCode: 'DEFRA S1-Fleet',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Direct emissions from owned or leased passenger cars, vans, and HGVs calculated via DEFRA distance/fuel factors.'
-      },
-      {
-        name: 'Fugitive Refrigerant & Process Emissions (DEFRA)',
-        code: 'ukdefra_s1_refrigerants',
-        standardCode: 'DEFRA S1-Fugitive',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Scope 1 fugitive GHG emissions from air-conditioning and refrigeration top-ups (HFCs/PFCs).'
-      },
-      {
-        name: 'Natural Gas Consumption (SECR)',
-        code: 'ukdefra_s1_natural_gas_kwh',
-        standardCode: 'DEFRA S1-Gas',
+        name: 'Energy use',
+        code: 'secr_01_energy_use',
+        standardCode: 'SECR-01',
         categoryCode: 'environmental',
         unit: 'kWh',
         calculationMethod: 'sum',
         preferredDirection: 'lower',
         isKPI: true,
-        description: 'Total UK and global natural gas energy consumption reported in kWh for SECR compliance.'
-      }
-    ]
-  },
-  {
-    id: 'ukdefra_ghg_s2',
-    framework: 'UK DEFRA',
-    series: 'SECR / GHG',
-    code: 'UK DEFRA Scope 2',
-    name: 'UK Grid Electricity & SECR Energy Intensity',
-    pubDate: 'DEFRA 2025',
-    pillars: ['Environmental'],
-    description:
-      'Mandatory UK Streamlined Energy & Carbon Reporting (SECR) disclosures for grid electricity, location/market-based GHG, and intensity ratios.',
-    kpis: [
+        description: 'SECR mandatory. Quoted: global energy use. Large unquoted and LLPs: UK gas, electricity and transport fuel.'
+      },
       {
-        name: 'UK Grid Electricity Consumption (SECR)',
-        code: 'ukdefra_s2_electricity_kwh',
-        standardCode: 'DEFRA S2-Elec',
+        name: 'Scope 1 emissions',
+        code: 'secr_02_scope1_emissions',
+        standardCode: 'SECR-02',
         categoryCode: 'environmental',
-        unit: 'kWh',
+        unit: 'tCO2e',
         calculationMethod: 'sum',
         preferredDirection: 'lower',
         isKPI: true,
-        description: 'Total purchased grid electricity in kWh for UK SECR statutory energy reporting.'
+        description: 'SECR mandatory (Scope 1). Fuel combustion and facility operation. Quoted: global. Unquoted: UK.'
       },
       {
-        name: 'Scope 2 Location-Based Electricity GHG (DEFRA)',
-        code: 'ukdefra_s2_location_ghg',
-        standardCode: 'DEFRA S2-Loc',
+        name: 'Scope 2 emissions',
+        code: 'secr_03_scope2_emissions',
+        standardCode: 'SECR-03',
         categoryCode: 'environmental',
-        unit: 'MT CO2e',
+        unit: 'tCO2e',
         calculationMethod: 'sum',
         preferredDirection: 'lower',
         isKPI: true,
-        description: 'Indirect GHG emissions from electricity calculated using UK DEFRA grid average conversion factors.'
+        description: 'SECR mandatory (Scope 2). Purchased electricity, heat, steam and cooling (quoted). Purchased electricity (unquoted).'
       },
       {
-        name: 'Scope 2 Market-Based Electricity GHG (DEFRA)',
-        code: 'ukdefra_s2_market_ghg',
-        standardCode: 'DEFRA S2-Mkt',
+        name: 'Business travel in rental or employee-owned cars',
+        code: 'secr_04_business_travel',
+        standardCode: 'SECR-04',
         categoryCode: 'environmental',
-        unit: 'MT CO2e',
+        unit: 'tCO2e',
         calculationMethod: 'sum',
         preferredDirection: 'lower',
         isKPI: true,
-        description: 'Indirect electricity emissions reflecting REGO-backed renewable tariffs and supplier-specific factors.'
+        description: 'SECR mandatory for unquoted and LLPs; voluntary for quoted (Scope 3). Where the organisation buys the fuel.'
       },
       {
-        name: 'SECR Carbon Intensity Ratio',
-        code: 'ukdefra_secr_intensity',
-        standardCode: 'DEFRA SECR-Int',
+        name: 'Emissions intensity ratio',
+        code: 'secr_05_intensity_ratio',
+        standardCode: 'SECR-05',
         categoryCode: 'environmental',
-        unit: 'MT CO2e/£M',
+        unit: 'tCO2e per activity unit',
         calculationMethod: 'average',
         preferredDirection: 'lower',
         isKPI: true,
-        description: 'Mandatory SECR intensity metric expressing Scope 1 & 2 emissions per £1M turnover.'
-      }
-    ]
-  },
-  {
-    id: 'ukdefra_ghg_s3',
-    framework: 'UK DEFRA',
-    series: 'SECR / GHG',
-    code: 'UK DEFRA Scope 3',
-    name: 'Business Travel, Commuting & WTT Emissions',
-    pubDate: 'DEFRA 2025',
-    pillars: ['Environmental'],
-    description:
-      'DEFRA Scope 3 conversion factor disclosures covering business travel (flights, rail, grey fleet), homeworking, commuting, and T&D/WTT losses.',
-    kpis: [
-      {
-        name: 'Business Travel Emissions (Air, Rail & Grey Fleet)',
-        code: 'ukdefra_s3_business_travel',
-        standardCode: 'DEFRA S3-Travel',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Scope 3 emissions from employee business flights, rail, taxis, hotels, and reimbursed personal mileage.'
+        description: 'SECR mandatory (at least one). For example per £m turnover, per FTE, per m2 or per unit produced.'
       },
       {
-        name: 'Employee Commuting & Homeworking Emissions',
-        code: 'ukdefra_s3_commuting_homeworking',
-        standardCode: 'DEFRA S3-Commute',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Emissions from daily employee commuting and remote homeworking using DEFRA per-FTE factors.'
-      },
-      {
-        name: 'Well-to-Tank (WTT) & T&D Losses Emissions',
-        code: 'ukdefra_s3_wtt_td',
-        standardCode: 'DEFRA S3-WTT',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'Upstream fuel Well-to-Tank (WTT) and electricity Transmission & Distribution (T&D) loss emissions.'
-      },
-      {
-        name: 'Freight & Upstream Distribution Emissions (DEFRA)',
-        code: 'ukdefra_s3_freight',
-        standardCode: 'DEFRA S3-Freight',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: false,
-        description: 'Emissions from third-party road, sea, and air freight transport measured in tonne-km.'
-      }
-    ]
-  },
-  {
-    id: 'ukdefra_waste_water',
-    framework: 'UK DEFRA',
-    series: 'Resources',
-    code: 'UK DEFRA Resources',
-    name: 'Water Supply, Treatment & Waste Disposal GHG',
-    pubDate: 'DEFRA 2025',
-    pillars: ['Environmental'],
-    description:
-      'UK DEFRA environmental reporting disclosures for water supply/treatment emissions and operational waste disposal pathways.',
-    kpis: [
-      {
-        name: 'Water Supply & Wastewater Treatment Emissions',
-        code: 'ukdefra_env_water_ghg',
-        standardCode: 'DEFRA Env-Water',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'GHG emissions associated with potable water supply and municipal wastewater treatment (DEFRA m³ factors).'
-      },
-      {
-        name: 'Landfill & Incineration Waste Emissions (DEFRA)',
-        code: 'ukdefra_env_waste_ghg',
-        standardCode: 'DEFRA Env-Waste',
-        categoryCode: 'environmental',
-        unit: 'MT CO2e',
-        calculationMethod: 'sum',
-        preferredDirection: 'lower',
-        isKPI: true,
-        description: 'GHG emissions from commercial waste sent to landfill, combustion, or anaerobic digestion.'
-      },
-      {
-        name: 'Closed-Loop & Open-Loop Recycled Waste Share',
-        code: 'ukdefra_env_recycled_share',
-        standardCode: 'DEFRA Env-Recycle',
+        name: 'UK and offshore share',
+        code: 'secr_06_uk_offshore_share',
+        standardCode: 'SECR-06',
         categoryCode: 'environmental',
         unit: '%',
         calculationMethod: 'average',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'SECR mandatory for quoted. UK and offshore proportion of global energy and emissions.'
+      },
+      {
+        name: 'Prior-year figures',
+        code: 'secr_07_prior_year_figures',
+        standardCode: 'SECR-07',
+        categoryCode: 'governance',
+        unit: 'Same as metric',
+        calculationMethod: 'latest',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'SECR mandatory after first year. Comparative value for each reported figure.'
+      },
+      {
+        name: 'Energy efficiency actions',
+        code: 'secr_08_efficiency_actions',
+        standardCode: 'SECR-08',
+        categoryCode: 'governance',
+        unit: 'Text',
+        calculationMethod: 'latest',
         preferredDirection: 'higher',
         isKPI: true,
-        description: 'Percentage of operational waste processed through DEFRA closed-loop or open-loop recycling.'
+        description: 'SECR mandatory. Narrative disclosure of energy efficiency actions taken in the reporting year.'
+      },
+      {
+        name: 'Methodology',
+        code: 'secr_09_methodology',
+        standardCode: 'SECR-09',
+        categoryCode: 'governance',
+        unit: 'Text',
+        calculationMethod: 'latest',
+        preferredDirection: 'higher',
+        isKPI: true,
+        description: 'SECR mandatory. Calculation method, emission factor set and year, and any estimates used.'
+      }
+    ]
+  },
+  {
+    id: 'ukdefra_erg_2019',
+    framework: 'UK DEFRA',
+    series: 'ERG / 2019',
+    code: 'UK DEFRA ERG',
+    name: 'Environmental Reporting Guidelines (ERG-W01 to ERG-B01)',
+    pubDate: '2019 Guidelines',
+    pillars: ['Environmental'],
+    description:
+      'Voluntary 2019 UK DEFRA Environmental Reporting Guidelines covering water supply/abstraction/return, waste & destinations, key materials, pollutants, and biodiversity.',
+    kpis: [
+      {
+        name: 'Mains water supplied',
+        code: 'erg_w01_mains_water',
+        standardCode: 'ERG-W01',
+        categoryCode: 'environmental',
+        unit: 'm3',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Voluntary (2019 guidelines). Annual volume of mains water supplied.'
+      },
+      {
+        name: 'Water directly abstracted',
+        code: 'erg_w02_water_abstracted',
+        standardCode: 'ERG-W02',
+        categoryCode: 'environmental',
+        unit: 'm3',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Voluntary (2019 guidelines). Volume of water actually taken, not the licensed volume.'
+      },
+      {
+        name: 'Water returned to source',
+        code: 'erg_w03_water_returned',
+        standardCode: 'ERG-W03',
+        categoryCode: 'environmental',
+        unit: 'm3',
+        calculationMethod: 'sum',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Voluntary (2019 guidelines). Water returned to source; compare with volume supplied and abstracted.'
+      },
+      {
+        name: 'Total waste',
+        code: 'erg_s01_total_waste',
+        standardCode: 'ERG-S01',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Voluntary (2019 guidelines). Total waste broken down by material, including hazardous and WEEE.'
+      },
+      {
+        name: 'Waste by destination',
+        code: 'erg_s02_waste_destination',
+        standardCode: 'ERG-S02',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Voluntary (2019 guidelines). Waste split by reuse, recycling, energy recovery, and landfill.'
+      },
+      {
+        name: 'Key materials consumed',
+        code: 'erg_m01_key_materials',
+        standardCode: 'ERG-M01',
+        categoryCode: 'environmental',
+        unit: 'tonnes (timber in m3)',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: 'Voluntary (2019 guidelines). Changes in consumption of key raw materials.'
+      },
+      {
+        name: 'Emissions to air, land and water',
+        code: 'erg_e01_emissions_air_land_water',
+        standardCode: 'ERG-E01',
+        categoryCode: 'environmental',
+        unit: 'tonnes or kg',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: 'Voluntary (2019 guidelines). By pollutant and medium; spills (number and volume); permit performance.'
+      },
+      {
+        name: 'Biodiversity priority indicator',
+        code: 'erg_b01_biodiversity_priority',
+        standardCode: 'ERG-B01',
+        categoryCode: 'environmental',
+        unit: 'Organisation-defined',
+        calculationMethod: 'latest',
+        preferredDirection: 'higher',
+        isKPI: false,
+        description: 'Voluntary (2019 guidelines). One or two priority biodiversity indicators tracked over time.'
+      }
+    ]
+  },
+  {
+    id: 'ukdefra_kpi_2006_emissions',
+    framework: 'UK DEFRA',
+    series: '2006 KPI',
+    code: 'UK DEFRA KPI 01–13',
+    name: '2006 Guidelines: Emissions to Air, Water & Land',
+    pubDate: '2006 Guidelines',
+    pillars: ['Environmental'],
+    description:
+      'UK DEFRA 2006 voluntary environmental KPIs covering emissions to air (GHGs, acid rain, particles, ODS, VOCs, metals), water (nutrients, metals), and land (pesticides, metals, acids, waste, radioactive waste).',
+    kpis: [
+      {
+        name: 'Greenhouse gases',
+        code: 'defra_kpi_01_ghg',
+        standardCode: 'KPI-01',
+        categoryCode: 'environmental',
+        unit: 'tonnes per gas (also tCO2e)',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (use SECR rows). CO2, CH4, N2O, HFCs, PFCs, SF6. Activity data x conversion factor, or monitoring.'
+      },
+      {
+        name: 'Acid rain, eutrophication and smog precursors',
+        code: 'defra_kpi_02_acid_rain',
+        standardCode: 'KPI-02',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (Emissions to air). SO2, NOx, NH3, CO.'
+      },
+      {
+        name: 'Dust and particles',
+        code: 'defra_kpi_03_dust_particles',
+        standardCode: 'KPI-03',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to air). Primary particulate matter, by particle size.'
+      },
+      {
+        name: 'Ozone depleting substances',
+        code: 'defra_kpi_04_ods',
+        standardCode: 'KPI-04',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (Emissions to air). By substance type, including leaks.'
+      },
+      {
+        name: 'Volatile organic compounds',
+        code: 'defra_kpi_05_vocs',
+        standardCode: 'KPI-05',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to air). Total VOCs; name any large single compound.'
+      },
+      {
+        name: 'Metal emissions to air',
+        code: 'defra_kpi_06_metals_air',
+        standardCode: 'KPI-06',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to air). By metal, particle size and point or dispersed source.'
+      },
+      {
+        name: 'Nutrients and organic pollutants',
+        code: 'defra_kpi_07_nutrients_water',
+        standardCode: 'KPI-07',
+        categoryCode: 'environmental',
+        unit: 'm3 effluent; kg pollutant per m3',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (Emissions to water). Effluent volume and content, BOD, COD, TOC, suspended solids, spills.'
+      },
+      {
+        name: 'Metal emissions to water',
+        code: 'defra_kpi_08_metals_water',
+        standardCode: 'KPI-08',
+        categoryCode: 'environmental',
+        unit: 'kg',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to water). By metal, with sampling method.'
+      },
+      {
+        name: 'Pesticides and fertilisers',
+        code: 'defra_kpi_09_pesticides',
+        standardCode: 'KPI-09',
+        categoryCode: 'environmental',
+        unit: 'kg applied',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to land). Total weight applied; optionally hectares treated.'
+      },
+      {
+        name: 'Metal emissions to land',
+        code: 'defra_kpi_10_metals_land',
+        standardCode: 'KPI-10',
+        categoryCode: 'environmental',
+        unit: 'tonnes or kg',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to land). Metal emissions to land by metal.'
+      },
+      {
+        name: 'Acids and organic pollutants to land',
+        code: 'defra_kpi_11_acids_land',
+        standardCode: 'KPI-11',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Emissions to land). By chemical; number of spills and significant volumes.'
+      },
+      {
+        name: 'Waste (DEFRA KPI-12)',
+        code: 'defra_kpi_12_waste',
+        standardCode: 'KPI-12',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (Emissions to land). By material and route: landfill, incinerated, recycled, reused.'
+      },
+      {
+        name: 'Radioactive waste',
+        code: 'defra_kpi_13_radioactive_waste',
+        standardCode: 'KPI-13',
+        categoryCode: 'environmental',
+        unit: 'kg or tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (Emissions to land). High, intermediate and low level radioactive waste.'
+      }
+    ]
+  },
+  {
+    id: 'ukdefra_kpi_2006_resources',
+    framework: 'UK DEFRA',
+    series: '2006 KPI',
+    code: 'UK DEFRA KPI 14–22',
+    name: '2006 Guidelines: Resource Use & Extraction',
+    pubDate: '2006 Guidelines',
+    pillars: ['Environmental'],
+    description:
+      'UK DEFRA 2006 voluntary resource-use KPIs covering water abstraction, oil & natural gas extraction, metals, coal, minerals, aggregates, forestry, and agricultural produce.',
+    kpis: [
+      {
+        name: 'Water use and abstraction',
+        code: 'defra_kpi_14_water_abstraction',
+        standardCode: 'KPI-14',
+        categoryCode: 'environmental',
+        unit: 'm3',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: true,
+        description: '2006 voluntary (Resource use). Direct abstraction; supplied water is a supply chain impact.'
+      },
+      {
+        name: 'Natural gas (extraction)',
+        code: 'defra_kpi_15_natural_gas_extraction',
+        standardCode: 'KPI-15',
+        categoryCode: 'environmental',
+        unit: 'm3 or barrels of oil equivalent',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). Gas extracted, not gas burned.'
+      },
+      {
+        name: 'Oil (extraction)',
+        code: 'defra_kpi_16_oil_extraction',
+        standardCode: 'KPI-16',
+        categoryCode: 'environmental',
+        unit: 'm3 or barrels of oil equivalent',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). Crude oil extracted, not oil burned.'
+      },
+      {
+        name: 'Metals (extraction)',
+        code: 'defra_kpi_17_metals_extraction',
+        standardCode: 'KPI-17',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). By metal; mined only.'
+      },
+      {
+        name: 'Coal (extraction)',
+        code: 'defra_kpi_18_coal_extraction',
+        standardCode: 'KPI-18',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). By coal type and deep or open cast.'
+      },
+      {
+        name: 'Minerals (extraction)',
+        code: 'defra_kpi_19_minerals_extraction',
+        standardCode: 'KPI-19',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). Mineral (not ore), by type.'
+      },
+      {
+        name: 'Aggregates (extraction)',
+        code: 'defra_kpi_20_aggregates_extraction',
+        standardCode: 'KPI-20',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). Primary aggregates, by type.'
+      },
+      {
+        name: 'Forestry',
+        code: 'defra_kpi_21_forestry',
+        standardCode: 'KPI-21',
+        categoryCode: 'environmental',
+        unit: 'm3',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). Timber harvested by wood type, source area, legality and sustainability.'
+      },
+      {
+        name: 'Agricultural produce',
+        code: 'defra_kpi_22_agricultural_produce',
+        standardCode: 'KPI-22',
+        categoryCode: 'environmental',
+        unit: 'tonnes',
+        calculationMethod: 'sum',
+        preferredDirection: 'lower',
+        isKPI: false,
+        description: '2006 voluntary (Resource use). Wet weight, by type or species.'
       }
     ]
   }
