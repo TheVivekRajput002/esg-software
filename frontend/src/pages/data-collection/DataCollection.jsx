@@ -207,7 +207,76 @@ const DataCollection = () => {
     });
   };
 
-  // Phase 1: Analyze bulk files without saving yet -> opens Review Modal
+  const normalizePreviewFile = (f) => ({
+    ...f,
+    mappings:
+      f.status === 'processing'
+        ? []
+        : f.mappings && f.mappings.length > 0
+          ? f.mappings.map((m, mi) => ({
+              ...m,
+              rowKey: `${f.tempFileId}_${mi}`,
+              suggestedValue:
+                m.suggestedValue !== null && m.suggestedValue !== undefined ? String(m.suggestedValue) : '',
+              userModified: false
+            }))
+          : [
+              {
+                rowKey: `${f.tempFileId}_0`,
+                metricId: '',
+                metricName: '',
+                standardCode: '',
+                unit: '',
+                suggestedValue: '',
+                mappingMethod: 'unmapped',
+                matchConfidence: 'unmapped',
+                matchReason: 'Unmapped — select a KPI below',
+                segmentLabel: f.usedOcr ? 'OCR Image' : 'Document',
+                userModified: true
+              }
+            ]
+  });
+
+  // Progressive polling for background Scanned PDF / Image OCR results
+  useEffect(() => {
+    if (!bulkPreview || bulkPreview.allDone || !bulkPreview.stagingId) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await api.get(`/evidence/bulk-status/${bulkPreview.stagingId}`);
+        if (res.data.success) {
+          const live = res.data.data;
+          setBulkPreview(prev => {
+            if (!prev || prev.stagingId !== live.stagingId) return prev;
+            const liveById = new Map((live.files || []).map(f => [f.tempFileId, f]));
+            const mergedFiles = prev.files.map(existingFile => {
+              const updated = liveById.get(existingFile.tempFileId);
+              if (!updated) return existingFile;
+              // Only replace when transitioning from processing -> ready (preserve user edits on ready files)
+              if (existingFile.status === 'processing' && updated.status !== 'processing') {
+                return normalizePreviewFile(updated);
+              }
+              return existingFile;
+            });
+
+            return {
+              ...prev,
+              allDone: live.allDone,
+              llmUsed: live.llmUsed || prev.llmUsed,
+              pipelineSummary: live.pipelineSummary || prev.pipelineSummary,
+              files: mergedFiles
+            };
+          });
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 600);
+
+    return () => clearInterval(timer);
+  }, [bulkPreview?.stagingId, bulkPreview?.allDone]);
+
+  // Phase 1: Analyze bulk files (Fast Excel/PDF return immediately; OCR streams in live)
   const handleBulkEvidenceUpload = async (fileList) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
@@ -231,37 +300,10 @@ const DataCollection = () => {
 
       if (res.data.success) {
         const data = res.data.data;
-        // Ensure every file has at least one editable row (even if unmapped)
-        const normalizedFiles = (data.files || []).map(f => ({
-          ...f,
-          mappings:
-            f.mappings && f.mappings.length > 0
-              ? f.mappings.map((m, mi) => ({
-                  ...m,
-                  rowKey: `${f.tempFileId}_${mi}`,
-                  suggestedValue: m.suggestedValue !== null && m.suggestedValue !== undefined ? String(m.suggestedValue) : '',
-                  userModified: false
-                }))
-              : [
-                  {
-                    rowKey: `${f.tempFileId}_0`,
-                    metricId: '',
-                    metricName: '',
-                    standardCode: '',
-                    unit: '',
-                    suggestedValue: '',
-                    mappingMethod: 'unmapped',
-                    matchConfidence: 'unmapped',
-                    matchReason: 'Unmapped — select a KPI below',
-                    segmentLabel: f.usedOcr ? 'OCR Image' : 'Document',
-                    userModified: true
-                  }
-                ]
-        }));
-
         setBulkPreview({
           ...data,
-          files: normalizedFiles
+          allDone: data.allDone !== false,
+          files: (data.files || []).map(normalizePreviewFile)
         });
       }
     } catch (err) {
@@ -1358,9 +1400,20 @@ const DataCollection = () => {
                     </button>
                   </div>
 
-                  {/* Mapping Rows (Spacious 2-line layout so KPI, Value, Unit & Details are always 100% visible) */}
+                  {/* Mapping Rows (or live OCR progress indicator while background OCR completes) */}
                   <div className="divide-y divide-[var(--border)]">
-                    {fileObj.mappings.map((m) => (
+                    {fileObj.status === 'processing' ? (
+                      <div className="p-4 flex items-center gap-3 bg-sky-50/40 text-sky-900">
+                        <Loader2 className="w-4 h-4 animate-spin text-sky-600 shrink-0" />
+                        <div>
+                          <div className="font-semibold text-xs">Running OCR & KPI matching in background...</div>
+                          <div className="text-[11px] text-sky-700">
+                            You can review the other files above while this scanned document finishes.
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                    fileObj.mappings.map((m) => (
                       <div key={m.rowKey} className="p-3.5 sm:p-4 flex flex-col gap-2.5 bg-[var(--surface)]">
                         {/* Row 1: KPI Selector + Suggested Value + Remove */}
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -1460,7 +1513,8 @@ const DataCollection = () => {
                           </span>
                         </div>
                       </div>
-                    ))}
+                    ))
+                    )}
                   </div>
                 </div>
               ))}
@@ -1481,16 +1535,22 @@ const DataCollection = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={bulkConfirming}
+                  disabled={bulkConfirming || bulkPreview.allDone === false}
                   onClick={handleConfirmBulkReview}
                   className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                 >
-                  {bulkConfirming ? (
+                  {bulkConfirming || bulkPreview.allDone === false ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <CheckCircle className="w-3.5 h-3.5" />
                   )}
-                  <span>{bulkConfirming ? 'Saving to MongoDB...' : 'Confirm & Apply to Submission'}</span>
+                  <span>
+                    {bulkConfirming
+                      ? 'Saving to MongoDB...'
+                      : bulkPreview.allDone === false
+                        ? 'Finishing OCR...'
+                        : 'Confirm & Apply to Submission'}
+                  </span>
                 </button>
               </div>
             </div>

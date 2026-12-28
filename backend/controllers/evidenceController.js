@@ -14,7 +14,16 @@ const {
 } = require('../utils/evidenceMapper');
 const { extractDocumentSegments, extractDocumentText } = require('../utils/documentTextExtractor');
 const { getLlmStatus, classifyDocumentWithLlm } = require('../utils/llmEvidenceClassifier');
-const { runThreeStageBulkAnalysis } = require('../utils/bulkPipelines');
+const {
+  runThreeStageBulkAnalysis,
+  runExcelRowPipeline,
+  runDigitalPdfPipeline,
+  runSingleOcrFile,
+  applyBatchLlmRefinement,
+  buildMetricFastIndex,
+  isExcelFile,
+  isImageFile
+} = require('../utils/bulkPipelines');
 const { logAuditAction } = require('../utils/auditLogger');
 
 // In-memory 15-minute staging cache for two-phase Bulk Analyze -> Review -> Confirm
@@ -459,11 +468,37 @@ const getLlmConfigStatus = async (req, res) => {
   });
 };
 
+const formatAnalyzedFile = (item) => ({
+  tempFileId: item.tempFileId,
+  originalName: item.file.originalname,
+  mimeType: item.file.mimetype || 'application/octet-stream',
+  fileSize: item.file.size,
+  pipeline: item.pipeline,
+  status: item.status || 'ready',
+  usedOcr: Boolean(item.usedOcr),
+  processingMs: item.processingMs || 0,
+  extractedPreview: (item.fullText || '').slice(0, 180),
+  mappings: (item.mappings || []).map(m => ({
+    metricId: String(m.metric._id),
+    metricName: m.metric.name,
+    standardCode: m.metric.standardCode || '',
+    unit: m.metric.unit || '',
+    categoryId: m.metric.categoryId?._id ? String(m.metric.categoryId._id) : String(m.metric.categoryId || ''),
+    suggestedValue: m.suggestedValue !== undefined ? m.suggestedValue : null,
+    mappingMethod: m.mappingMethod,
+    matchConfidence: m.matchConfidence,
+    matchReason: item.usedOcr ? `[OCR] ${m.matchReason}` : m.matchReason,
+    segmentLabel: m.segmentLabel || 'Document'
+  }))
+});
+
 // @route   POST /api/v1/evidence/bulk-analyze
-// Phase 1: Extract text/OCR + analyze KPIs & values without saving to GridFS yet
+// Progressive Fast-First Analysis: returns Excel & Digital PDFs immediately (~50ms),
+// while Scanned PDF/Image OCR runs in background via persistent warm worker pool.
 const bulkAnalyzeEvidence = async (req, res, next) => {
   try {
     purgeExpiredStaging();
+    const totalStart = Date.now();
     const orgId = await resolveOrgId(req);
     const period = await resolvePeriod(req.body.periodId);
 
@@ -475,80 +510,176 @@ const bulkAnalyzeEvidence = async (req, res, next) => {
     }
 
     const useLlmRequested = req.body.useLlm === 'true' || req.body.useLlm === true;
+    const llmStatus = getLlmStatus();
+    const shouldCallLlm = useLlmRequested && llmStatus.configured;
 
     const [candidateMetrics, learnedRules] = await Promise.all([
       getScopedCandidateMetrics(orgId),
       EvidenceMappingRule.find({ organizationId: orgId }).sort({ hitCount: -1 }).lean()
     ]);
 
-    // Run 3 specialized parallel pipelines: Excel Row Extraction | Digital PDF Direct Text | Scanned PDF & Image OCR
-    const {
-      results: pipelineResults,
-      anyLlmUsed,
-      llmStatus,
-      pipelineSummary
-    } = await runThreeStageBulkAnalysis({
-      files: req.files,
-      metrics: candidateMetrics,
-      learnedRules,
-      useLlm: useLlmRequested
+    const metricIndex = buildMetricFastIndex(candidateMetrics);
+    const excelQueue = [];
+    const digitalQueue = [];
+    const imageOcrQueue = [];
+
+    req.files.forEach((file, idx) => {
+      const item = {
+        originalIndex: idx,
+        tempFileId: `f_${idx}_${crypto.randomBytes(4).toString('hex')}`,
+        file
+      };
+      if (isExcelFile(file)) excelQueue.push(item);
+      else if (isImageFile(file)) imageOcrQueue.push({ ...item, isScannedPdf: false });
+      else digitalQueue.push(item);
     });
+
+    const ctx = { metrics: candidateMetrics, learnedRules, metricIndex };
+
+    // Run fast Excel + Digital PDF pipelines immediately in parallel
+    const [excelOut, digitalOut] = await Promise.all([
+      runExcelRowPipeline(excelQueue, ctx),
+      runDigitalPdfPipeline(digitalQueue, ctx)
+    ]);
+
+    const fastResults = [...excelOut.results, ...digitalOut.results];
+    const anyFastLlmUsed = await applyBatchLlmRefinement(fastResults, {
+      metrics: candidateMetrics,
+      shouldCallLlm
+    });
+
+    const pendingOcrQueue = [...imageOcrQueue, ...digitalOut.reroutedToOcr];
 
     const stagingId = crypto.randomBytes(12).toString('hex');
     const stagedFilesMap = new Map();
-    const analyzedFiles = [];
+    const liveAnalyzedMap = new Map();
 
-    for (const item of pipelineResults) {
+    // Populate fast results immediately
+    for (const item of fastResults) {
       stagedFilesMap.set(item.tempFileId, {
         file: item.file,
         fullText: item.fullText,
-        usedOcr: item.usedOcr
+        usedOcr: false
       });
-
-      analyzedFiles.push({
-        tempFileId: item.tempFileId,
-        originalName: item.file.originalname,
-        mimeType: item.file.mimetype || 'application/octet-stream',
-        fileSize: item.file.size,
-        pipeline: item.pipeline,
-        usedOcr: item.usedOcr,
-        extractedPreview: (item.fullText || '').slice(0, 180),
-        mappings: (item.mappings || []).map(m => ({
-          metricId: String(m.metric._id),
-          metricName: m.metric.name,
-          standardCode: m.metric.standardCode || '',
-          unit: m.metric.unit || '',
-          categoryId: m.metric.categoryId?._id ? String(m.metric.categoryId._id) : String(m.metric.categoryId || ''),
-          suggestedValue: m.suggestedValue !== undefined ? m.suggestedValue : null,
-          mappingMethod: m.mappingMethod,
-          matchConfidence: m.matchConfidence,
-          matchReason: item.usedOcr ? `[OCR] ${m.matchReason}` : m.matchReason,
-          segmentLabel: m.segmentLabel || 'Document'
-        }))
+      liveAnalyzedMap.set(item.tempFileId, {
+        originalIndex: item.originalIndex,
+        formatted: formatAnalyzedFile(item)
       });
     }
 
-    stagingCache.set(stagingId, {
+    // Populate OCR files as 'processing' placeholders so Review Modal opens instantly!
+    for (const item of pendingOcrQueue) {
+      stagedFilesMap.set(item.tempFileId, {
+        file: item.file,
+        fullText: '',
+        usedOcr: true
+      });
+      liveAnalyzedMap.set(item.tempFileId, {
+        originalIndex: item.originalIndex,
+        formatted: {
+          tempFileId: item.tempFileId,
+          originalName: item.file.originalname,
+          mimeType: item.file.mimetype || 'application/octet-stream',
+          fileSize: item.file.size,
+          pipeline: 'scanned_ocr',
+          status: 'processing',
+          usedOcr: true,
+          processingMs: 0,
+          extractedPreview: '',
+          mappings: []
+        }
+      });
+    }
+
+    const stagingEntry = {
       createdAt: Date.now(),
       organizationId: String(orgId),
       userId: String(req.user._id),
       periodId: String(period._id),
-      files: stagedFilesMap
-    });
+      files: stagedFilesMap,
+      liveAnalyzedMap,
+      allDone: pendingOcrQueue.length === 0,
+      llmUsed: anyFastLlmUsed,
+      pipelineSummary: {
+        excelCount: excelOut.results.length,
+        digitalPdfCount: digitalOut.results.length,
+        scannedOcrCount: pendingOcrQueue.length,
+        timingsMs: {
+          excel: excelOut.durationMs,
+          digitalPdf: digitalOut.durationMs,
+          scannedOcr: 0,
+          total: Date.now() - totalStart
+        }
+      }
+    };
+
+    stagingCache.set(stagingId, stagingEntry);
+
+    // Kick off OCR + optional single-batch Groq refinement in background (non-blocking!)
+    if (pendingOcrQueue.length > 0) {
+      const ocrStart = Date.now();
+      (async () => {
+        try {
+          const ocrResults = await Promise.all(
+            pendingOcrQueue.map(async (item) => {
+              const ocrRes = await runSingleOcrFile(item, ctx);
+              // Update this file immediately as soon as its OCR finishes!
+              stagedFilesMap.set(ocrRes.tempFileId, {
+                file: ocrRes.file,
+                fullText: ocrRes.fullText,
+                usedOcr: true
+              });
+              liveAnalyzedMap.set(ocrRes.tempFileId, {
+                originalIndex: ocrRes.originalIndex,
+                formatted: formatAnalyzedFile(ocrRes)
+              });
+              return ocrRes;
+            })
+          );
+
+          // Single-batch Groq refinement for any ambiguous OCR files
+          const ocrLlmUsed = await applyBatchLlmRefinement(ocrResults, {
+            metrics: candidateMetrics,
+            shouldCallLlm
+          });
+          if (ocrLlmUsed) {
+            stagingEntry.llmUsed = true;
+            for (const r of ocrResults) {
+              liveAnalyzedMap.set(r.tempFileId, {
+                originalIndex: r.originalIndex,
+                formatted: formatAnalyzedFile(r)
+              });
+            }
+          }
+
+          stagingEntry.pipelineSummary.timingsMs.scannedOcr = Date.now() - ocrStart;
+          stagingEntry.pipelineSummary.timingsMs.total = Date.now() - totalStart;
+          stagingEntry.allDone = true;
+        } catch (err) {
+          console.error('[BackgroundOcr] Failed:', err.message);
+          stagingEntry.allDone = true;
+        }
+      })();
+    }
+
+    const orderedFiles = Array.from(liveAnalyzedMap.values())
+      .sort((a, b) => a.originalIndex - b.originalIndex)
+      .map(x => x.formatted);
 
     res.json({
       success: true,
       data: {
         stagingId,
         periodId: period._id,
+        allDone: stagingEntry.allDone,
         llmRequested: useLlmRequested,
         llmConfigured: llmStatus.configured,
-        llmUsed: anyLlmUsed,
+        llmUsed: stagingEntry.llmUsed,
         llmProvider: llmStatus.provider,
         llmModel: llmStatus.model,
         candidateKpisCount: candidateMetrics.length,
-        pipelineSummary,
-        files: analyzedFiles
+        pipelineSummary: stagingEntry.pipelineSummary,
+        files: orderedFiles
       }
     });
   } catch (error) {
@@ -556,8 +687,33 @@ const bulkAnalyzeEvidence = async (req, res, next) => {
   }
 };
 
+// @route   GET /api/v1/evidence/bulk-status/:stagingId
+// Live polling endpoint for progressive OCR results
+const getBulkAnalyzeStatus = async (req, res) => {
+  purgeExpiredStaging();
+  const staged = stagingCache.get(req.params.stagingId);
+  if (!staged) {
+    return res.status(404).json({ success: false, message: 'Staging batch not found or expired' });
+  }
+
+  const orderedFiles = Array.from(staged.liveAnalyzedMap.values())
+    .sort((a, b) => a.originalIndex - b.originalIndex)
+    .map(x => x.formatted);
+
+  res.json({
+    success: true,
+    data: {
+      stagingId: req.params.stagingId,
+      allDone: staged.allDone,
+      llmUsed: staged.llmUsed,
+      pipelineSummary: staged.pipelineSummary,
+      files: orderedFiles
+    }
+  });
+};
+
 // @route   POST /api/v1/evidence/bulk-confirm
-// Phase 2: Save confirmed files to GridFS, create multi-KPI Evidence links, and learn from user corrections
+// Phase 2 (Optimization #5): Parallel MongoDB GridFS uploads, Evidence links & learned rules
 const bulkConfirmEvidence = async (req, res, next) => {
   try {
     purgeExpiredStaging();
@@ -577,88 +733,106 @@ const bulkConfirmEvidence = async (req, res, next) => {
     }
 
     const period = await resolvePeriod(periodId || staged.periodId);
-    const savedEvidences = [];
-    const confirmedRows = [];
-    let learnedRulesCount = 0;
 
-    for (const conf of confirmations) {
-      const stagedItem = staged.files.get(conf.tempFileId);
-      if (!stagedItem) continue;
+    // Pre-fetch all referenced metrics in 1 query instead of N queries
+    const allMetricIds = [
+      ...new Set(
+        confirmations
+          .flatMap(c => c.mappings || [])
+          .map(m => m.metricId)
+          .filter(id => id && mongoose.Types.ObjectId.isValid(id))
+      )
+    ];
+    const metricDocs = await EsgMetric.find({ _id: { $in: allMetricIds } }).populate('categoryId', 'name code');
+    const metricMap = new Map(metricDocs.map(m => [String(m._id), m]));
 
-      const validMappings = (conf.mappings || []).filter(m => m.metricId && mongoose.Types.ObjectId.isValid(m.metricId));
-      if (validMappings.length === 0) continue;
+    // Run all GridFS uploads + Evidence writes in parallel!
+    const fileOutcomes = await Promise.all(
+      confirmations.map(async (conf) => {
+        const stagedItem = staged.files.get(conf.tempFileId);
+        if (!stagedItem) return { evidences: [], rows: [], learned: 0 };
 
-      // Store binary ONCE in MongoDB GridFS even if mapped to multiple KPIs
-      const gridFsFileId = await uploadBufferToGridFS(stagedItem.file, {
-        organizationId: String(orgId),
-        reportingPeriodId: String(period._id),
-        metricIds: validMappings.map(m => String(m.metricId)),
-        uploadedBy: String(req.user._id)
-      });
+        const validMappings = (conf.mappings || []).filter(m => metricMap.has(String(m.metricId)));
+        if (validMappings.length === 0) return { evidences: [], rows: [], learned: 0 };
 
-      for (const m of validMappings) {
-        const metric = await EsgMetric.findById(m.metricId).populate('categoryId', 'name code');
-        if (!metric) continue;
-
-        const ev = await Evidence.create({
-          organizationId: orgId,
-          reportingPeriodId: period._id,
-          metricId: metric._id,
-          uploadedBy: req.user._id,
-          originalName: stagedItem.file.originalname,
-          mimeType: stagedItem.file.mimetype || 'application/octet-stream',
-          fileSize: stagedItem.file.size,
-          gridFsFileId,
-          mappingMethod: m.userModified ? 'manual' : (m.mappingMethod || 'auto_content'),
-          matchConfidence: m.userModified ? 'high' : (m.matchConfidence || 'high'),
-          matchReason: m.userModified ? 'Confirmed/corrected by user' : (m.matchReason || '')
+        const gridFsFileId = await uploadBufferToGridFS(stagedItem.file, {
+          organizationId: String(orgId),
+          reportingPeriodId: String(period._id),
+          metricIds: validMappings.map(m => String(m.metricId)),
+          uploadedBy: String(req.user._id)
         });
 
-        await syncEvidenceToEsgData(orgId, period._id, metric._id, stagedItem.file.originalname, 'add');
-        savedEvidences.push(ev);
+        const evidences = [];
+        const rows = [];
+        let learned = 0;
 
-        confirmedRows.push({
-          metricId: String(metric._id),
-          metricName: metric.name,
-          categoryId: metric.categoryId?._id ? String(metric.categoryId._id) : String(metric.categoryId || ''),
-          unit: metric.unit,
-          fileName: stagedItem.file.originalname,
-          suggestedValue:
-            m.suggestedValue !== null && m.suggestedValue !== undefined && m.suggestedValue !== ''
-              ? String(m.suggestedValue)
-              : ''
-        });
-
-        // Item 8: Learn from user corrections / manual assignments
-        if (m.userModified) {
-          const { filenameTokens, contentKeywords } = extractLearningSignals(
-            stagedItem.file.originalname,
-            stagedItem.fullText
-          );
-          if (filenameTokens.length > 0 || contentKeywords.length > 0) {
-            const existingRule = await EvidenceMappingRule.findOne({
+        await Promise.all(
+          validMappings.map(async (m) => {
+            const metric = metricMap.get(String(m.metricId));
+            const ev = await Evidence.create({
               organizationId: orgId,
+              reportingPeriodId: period._id,
               metricId: metric._id,
-              sampleFilename: stagedItem.file.originalname
+              uploadedBy: req.user._id,
+              originalName: stagedItem.file.originalname,
+              mimeType: stagedItem.file.mimetype || 'application/octet-stream',
+              fileSize: stagedItem.file.size,
+              gridFsFileId,
+              mappingMethod: m.userModified ? 'manual' : (m.mappingMethod || 'auto_content'),
+              matchConfidence: m.userModified ? 'high' : (m.matchConfidence || 'high'),
+              matchReason: m.userModified ? 'Confirmed/corrected by user' : (m.matchReason || '')
             });
-            if (existingRule) {
-              existingRule.hitCount += 1;
-              await existingRule.save();
-            } else {
-              await EvidenceMappingRule.create({
-                organizationId: orgId,
-                metricId: metric._id,
-                filenameTokens,
-                contentKeywords,
-                sampleFilename: stagedItem.file.originalname,
-                createdBy: req.user._id
-              });
+
+            await syncEvidenceToEsgData(orgId, period._id, metric._id, stagedItem.file.originalname, 'add');
+            evidences.push(ev);
+
+            rows.push({
+              metricId: String(metric._id),
+              metricName: metric.name,
+              categoryId: metric.categoryId?._id ? String(metric.categoryId._id) : String(metric.categoryId || ''),
+              unit: metric.unit,
+              fileName: stagedItem.file.originalname,
+              suggestedValue:
+                m.suggestedValue !== null && m.suggestedValue !== undefined && m.suggestedValue !== ''
+                  ? String(m.suggestedValue)
+                  : ''
+            });
+
+            if (m.userModified) {
+              const { filenameTokens, contentKeywords } = extractLearningSignals(
+                stagedItem.file.originalname,
+                stagedItem.fullText
+              );
+              if (filenameTokens.length > 0 || contentKeywords.length > 0) {
+                await EvidenceMappingRule.findOneAndUpdate(
+                  {
+                    organizationId: orgId,
+                    metricId: metric._id,
+                    sampleFilename: stagedItem.file.originalname
+                  },
+                  {
+                    $setOnInsert: {
+                      filenameTokens,
+                      contentKeywords,
+                      createdBy: req.user._id
+                    },
+                    $inc: { hitCount: 1 }
+                  },
+                  { upsert: true, new: true }
+                );
+                learned++;
+              }
             }
-            learnedRulesCount++;
-          }
-        }
-      }
-    }
+          })
+        );
+
+        return { evidences, rows, learned };
+      })
+    );
+
+    const savedEvidences = fileOutcomes.flatMap(o => o.evidences);
+    const confirmedRows = fileOutcomes.flatMap(o => o.rows);
+    const learnedRulesCount = fileOutcomes.reduce((acc, o) => acc + o.learned, 0);
 
     stagingCache.delete(stagingId);
 
@@ -696,6 +870,7 @@ module.exports = {
   uploadKpiEvidence,
   bulkUploadEvidence,
   bulkAnalyzeEvidence,
+  getBulkAnalyzeStatus,
   bulkConfirmEvidence,
   getLlmConfigStatus,
   mapEvidenceToKpi,
