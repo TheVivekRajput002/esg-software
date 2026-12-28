@@ -218,7 +218,8 @@ const DataCollection = () => {
               rowKey: `${f.tempFileId}_${mi}`,
               suggestedValue:
                 m.suggestedValue !== null && m.suggestedValue !== undefined ? String(m.suggestedValue) : '',
-              userModified: false
+              userModified: false,
+              rememberCorrection: false
             }))
           : [
               {
@@ -232,7 +233,8 @@ const DataCollection = () => {
                 matchConfidence: 'unmapped',
                 matchReason: 'Unmapped — select a KPI below',
                 segmentLabel: f.usedOcr ? 'OCR Image' : 'Document',
-                userModified: true
+                userModified: true,
+                rememberCorrection: false
               }
             ]
   });
@@ -403,7 +405,8 @@ const DataCollection = () => {
             mappingMethod: m.mappingMethod,
             matchConfidence: m.matchConfidence,
             matchReason: m.matchReason,
-            userModified: Boolean(m.userModified)
+            userModified: Boolean(m.userModified),
+            rememberCorrection: Boolean(m.rememberCorrection)
           }))
       }))
       .filter(c => c.mappings.length > 0);
@@ -1484,33 +1487,64 @@ const DataCollection = () => {
                           </div>
                         </div>
 
-                        {/* Row 2: Full Unwrapped Confidence Badge + Match Details */}
-                        <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-[var(--border)]/50 text-[11px]">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border shrink-0 ${
-                              m.mappingMethod === 'auto_llm'
-                                ? 'bg-purple-100 text-purple-800 border-purple-200'
+                        {/* Row 2: Full Unwrapped Confidence Badge + Match Details + Remember Correction Button */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/50 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border shrink-0 ${
+                                m.mappingMethod === 'auto_llm'
+                                  ? 'bg-purple-100 text-purple-800 border-purple-200'
+                                  : m.mappingMethod === 'auto_learned'
+                                    ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                                    : m.matchConfidence === 'high'
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                      : m.matchConfidence === 'medium'
+                                        ? 'bg-sky-100 text-sky-800 border-sky-200'
+                                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {m.mappingMethod === 'auto_llm'
+                                ? 'AI Match'
                                 : m.mappingMethod === 'auto_learned'
-                                  ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
-                                  : m.matchConfidence === 'high'
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                    : m.matchConfidence === 'medium'
-                                      ? 'bg-sky-100 text-sky-800 border-sky-200'
-                                      : 'bg-amber-100 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {m.mappingMethod === 'auto_llm'
-                              ? 'AI Match'
-                              : m.mappingMethod === 'auto_learned'
-                                ? 'Learned Rule'
-                                : m.userModified
-                                  ? 'Manual'
-                                  : `${m.matchConfidence} Confidence`}
-                          </span>
+                                  ? 'Learned Rule'
+                                  : m.userModified
+                                    ? 'Manual'
+                                    : `${m.matchConfidence} Confidence`}
+                            </span>
 
-                          <span className="text-[var(--text-muted)] leading-relaxed break-words">
-                            {m.matchReason}
-                          </span>
+                            <span className="text-[var(--text-muted)] leading-relaxed break-words">
+                              {m.matchReason}
+                            </span>
+                          </div>
+
+                          {m.metricId && m.mappingMethod !== 'auto_learned' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updatePreviewMapping(fileObj.tempFileId, m.rowKey, {
+                                  rememberCorrection: !m.rememberCorrection
+                                })
+                              }
+                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                                m.rememberCorrection
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                  : 'bg-[var(--surface-container)] text-[var(--text-main)] border-[var(--border)] hover:border-indigo-400 hover:text-indigo-700'
+                              }`}
+                              title="Save this file pattern so future uploads map to this KPI automatically"
+                            >
+                              {m.rememberCorrection ? (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  <span>Will Remember Correction</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="w-3 h-3 text-indigo-600" />
+                                  <span>Remember this correction</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))

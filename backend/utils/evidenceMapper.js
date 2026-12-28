@@ -161,12 +161,15 @@ const scoreSegment = ({ filename, segmentText, metrics, learnedRules = [] }) => 
       if (!metric) continue;
 
       let rScore = 0;
+      const isExactFile =
+        rule.sampleFilename &&
+        rule.sampleFilename.toLowerCase().trim() === filename.toLowerCase().trim();
       const fnMatches = (rule.filenameTokens || []).filter(t => fileTokens.includes(t)).length;
       const ctMatches = hasContent
         ? (rule.contentKeywords || []).filter(t => textTokensSet.has(t)).length
         : 0;
 
-      rScore = fnMatches * 5 + ctMatches * 2.5;
+      rScore = (isExactFile ? 20 : 0) + fnMatches * 5 + ctMatches * 2.5;
       if (rScore > bestRuleScore) {
         bestRuleScore = rScore;
         bestRuleMatch = { metric, rule, fnMatches, ctMatches };
@@ -180,7 +183,7 @@ const scoreSegment = ({ filename, segmentText, metrics, learnedRules = [] }) => 
           score: 25 + bestRuleScore,
           mappingMethod: 'auto_learned',
           matchConfidence: 'high',
-          matchReason: `Learned from previous mapping (${bestRuleMatch.rule.sampleFilename || 'org rule'})`,
+          matchReason: `Learned from previous correction (${bestRuleMatch.rule.sampleFilename || 'org rule'})`,
           suggestedValue: extractSuggestedValue(segmentText, bestRuleMatch.metric.unit)
         }
       ];

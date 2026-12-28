@@ -798,12 +798,15 @@ const bulkConfirmEvidence = async (req, res, next) => {
                   : ''
             });
 
-            if (m.userModified) {
+            const shouldRemember =
+              m.rememberCorrection !== undefined ? Boolean(m.rememberCorrection) : Boolean(m.userModified);
+
+            if (shouldRemember) {
               const { filenameTokens, contentKeywords } = extractLearningSignals(
                 stagedItem.file.originalname,
                 stagedItem.fullText
               );
-              if (filenameTokens.length > 0 || contentKeywords.length > 0) {
+              if (filenameTokens.length > 0 || contentKeywords.length > 0 || stagedItem.file.originalname) {
                 await EvidenceMappingRule.findOneAndUpdate(
                   {
                     organizationId: orgId,
@@ -811,9 +814,11 @@ const bulkConfirmEvidence = async (req, res, next) => {
                     sampleFilename: stagedItem.file.originalname
                   },
                   {
-                    $setOnInsert: {
+                    $set: {
                       filenameTokens,
-                      contentKeywords,
+                      contentKeywords
+                    },
+                    $setOnInsert: {
                       createdBy: req.user._id
                     },
                     $inc: { hitCount: 1 }
