@@ -1286,6 +1286,11 @@ const DataCollection = () => {
                       Local Parser ({bulkPreview.candidateKpisCount} Adopted KPIs)
                     </span>
                   )}
+                  {bulkPreview.pipelineSummary?.timingsMs?.total !== undefined && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]">
+                      {bulkPreview.pipelineSummary.timingsMs.total}ms
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
                   Verify or adjust mapped KPIs and extracted values before saving. Any manual correction is learned automatically for future uploads.
@@ -1314,9 +1319,19 @@ const DataCollection = () => {
                       <span className="text-[10px] text-[var(--text-muted)] font-mono">
                         {Math.max(1, Math.round((fileObj.fileSize || 0) / 1024))} KB
                       </span>
-                      {fileObj.usedOcr && (
+                      {fileObj.pipeline === 'excel_rows' && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          Excel Row-Extractor
+                        </span>
+                      )}
+                      {fileObj.pipeline === 'digital_pdf' && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                          Digital PDF / Text
+                        </span>
+                      )}
+                      {(fileObj.pipeline === 'scanned_ocr' || fileObj.usedOcr) && (
                         <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
-                          OCR Extracted
+                          Scanned OCR
                         </span>
                       )}
                     </div>

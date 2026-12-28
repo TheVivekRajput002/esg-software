@@ -14,6 +14,7 @@ const {
 } = require('../utils/evidenceMapper');
 const { extractDocumentSegments, extractDocumentText } = require('../utils/documentTextExtractor');
 const { getLlmStatus, classifyDocumentWithLlm } = require('../utils/llmEvidenceClassifier');
+const { runThreeStageBulkAnalysis } = require('../utils/bulkPipelines');
 const { logAuditAction } = require('../utils/auditLogger');
 
 // In-memory 15-minute staging cache for two-phase Bulk Analyze -> Review -> Confirm
@@ -474,64 +475,45 @@ const bulkAnalyzeEvidence = async (req, res, next) => {
     }
 
     const useLlmRequested = req.body.useLlm === 'true' || req.body.useLlm === true;
-    const llmStatus = getLlmStatus();
-    const shouldCallLlm = useLlmRequested && llmStatus.configured;
 
     const [candidateMetrics, learnedRules] = await Promise.all([
       getScopedCandidateMetrics(orgId),
       EvidenceMappingRule.find({ organizationId: orgId }).sort({ hitCount: -1 }).lean()
     ]);
 
+    // Run 3 specialized parallel pipelines: Excel Row Extraction | Digital PDF Direct Text | Scanned PDF & Image OCR
+    const {
+      results: pipelineResults,
+      anyLlmUsed,
+      llmStatus,
+      pipelineSummary
+    } = await runThreeStageBulkAnalysis({
+      files: req.files,
+      metrics: candidateMetrics,
+      learnedRules,
+      useLlm: useLlmRequested
+    });
+
     const stagingId = crypto.randomBytes(12).toString('hex');
     const stagedFilesMap = new Map();
     const analyzedFiles = [];
-    let anyLlmUsed = false;
 
-    for (let idx = 0; idx < req.files.length; idx++) {
-      const file = req.files[idx];
-      const tempFileId = `f_${idx}_${crypto.randomBytes(4).toString('hex')}`;
-
-      // Extract structured segments + OCR for images
-      const { fullText, segments, usedOcr } = await extractDocumentSegments(file);
-
-      let mappings = [];
-      if (shouldCallLlm) {
-        const llmHits = await classifyDocumentWithLlm({
-          filename: file.originalname,
-          fullText,
-          metrics: candidateMetrics
-        });
-        if (Array.isArray(llmHits) && llmHits.length > 0) {
-          mappings = llmHits;
-          anyLlmUsed = true;
-        }
-      }
-
-      // Fallback to local multi-KPI + learned rules + unit value extractor
-      if (mappings.length === 0) {
-        mappings = analyzeDocumentForKpis({
-          filename: file.originalname,
-          segments,
-          fullText,
-          metrics: candidateMetrics,
-          learnedRules
-        });
-      }
-
-      stagedFilesMap.set(tempFileId, {
-        file,
-        fullText,
-        usedOcr
+    for (const item of pipelineResults) {
+      stagedFilesMap.set(item.tempFileId, {
+        file: item.file,
+        fullText: item.fullText,
+        usedOcr: item.usedOcr
       });
 
       analyzedFiles.push({
-        tempFileId,
-        originalName: file.originalname,
-        mimeType: file.mimetype || 'application/octet-stream',
-        fileSize: file.size,
-        usedOcr,
-        extractedPreview: fullText.slice(0, 180),
-        mappings: mappings.map(m => ({
+        tempFileId: item.tempFileId,
+        originalName: item.file.originalname,
+        mimeType: item.file.mimetype || 'application/octet-stream',
+        fileSize: item.file.size,
+        pipeline: item.pipeline,
+        usedOcr: item.usedOcr,
+        extractedPreview: (item.fullText || '').slice(0, 180),
+        mappings: (item.mappings || []).map(m => ({
           metricId: String(m.metric._id),
           metricName: m.metric.name,
           standardCode: m.metric.standardCode || '',
@@ -540,7 +522,7 @@ const bulkAnalyzeEvidence = async (req, res, next) => {
           suggestedValue: m.suggestedValue !== undefined ? m.suggestedValue : null,
           mappingMethod: m.mappingMethod,
           matchConfidence: m.matchConfidence,
-          matchReason: usedOcr ? `[OCR] ${m.matchReason}` : m.matchReason,
+          matchReason: item.usedOcr ? `[OCR] ${m.matchReason}` : m.matchReason,
           segmentLabel: m.segmentLabel || 'Document'
         }))
       });
@@ -565,6 +547,7 @@ const bulkAnalyzeEvidence = async (req, res, next) => {
         llmProvider: llmStatus.provider,
         llmModel: llmStatus.model,
         candidateKpisCount: candidateMetrics.length,
+        pipelineSummary,
         files: analyzedFiles
       }
     });
