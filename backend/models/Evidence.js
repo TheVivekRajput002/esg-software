@@ -31,7 +31,7 @@ const evidenceSchema = new mongoose.Schema(
     },
     mappingMethod: {
       type: String,
-      enum: ['manual', 'auto_code', 'auto_content', 'auto_keyword', 'unmapped'],
+      enum: ['manual', 'auto_code', 'auto_content', 'auto_keyword', 'auto_learned', 'auto_llm', 'unmapped'],
       default: 'manual'
     },
     matchConfidence: {

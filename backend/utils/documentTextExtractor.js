@@ -1,15 +1,25 @@
 const pdfParse = require('pdf-parse');
 const XLSX = require('xlsx');
 const mammoth = require('mammoth');
+const Tesseract = require('tesseract.js');
 
-const MAX_EXTRACTED_CHARS = 15000;
+const MAX_SEGMENT_CHARS = 6000;
+const MAX_TOTAL_CHARS = 18000;
 
 /**
- * Extracts plain text from an uploaded file buffer (PDF, Excel, CSV, Word DOCX, TXT).
- * Never throws — returns empty string if file type is binary/unsupported or corrupted.
+ * Extracts structured text segments from an uploaded file buffer:
+ *  - PDF: page/section segments via pdf-parse
+ *  - Excel (.xlsx, .xls): one segment per worksheet
+ *  - Word (.docx): full document text via mammoth
+ *  - CSV / TXT / JSON / MD: plain text
+ *  - Images (.png, .jpg, .jpeg, .webp): local OCR via tesseract.js
+ *
+ * Returns: { fullText: string, segments: Array<{ label: string, text: string }>, usedOcr: boolean }
  */
-const extractDocumentText = async (file) => {
-  if (!file || !file.buffer) return '';
+const extractDocumentSegments = async (file) => {
+  if (!file || !file.buffer) {
+    return { fullText: '', segments: [], usedOcr: false };
+  }
 
   const name = (file.originalname || '').toLowerCase();
   const mime = (file.mimetype || '').toLowerCase();
@@ -18,10 +28,29 @@ const extractDocumentText = async (file) => {
     // 1. PDF Documents
     if (name.endsWith('.pdf') || mime.includes('pdf')) {
       const parsed = await pdfParse(file.buffer);
-      return (parsed.text || '').slice(0, MAX_EXTRACTED_CHARS);
+      const raw = (parsed.text || '').trim();
+      if (!raw) {
+        return { fullText: '', segments: [], usedOcr: false };
+      }
+
+      // Split by form feed (\f) or double newlines into logical page/section segments
+      const rawPages = raw.includes('\f')
+        ? raw.split('\f').map(p => p.trim()).filter(Boolean)
+        : [raw];
+
+      const segments = rawPages.slice(0, 8).map((pageText, idx) => ({
+        label: rawPages.length > 1 ? `Page ${idx + 1}` : 'Document',
+        text: pageText.slice(0, MAX_SEGMENT_CHARS)
+      }));
+
+      return {
+        fullText: raw.slice(0, MAX_TOTAL_CHARS),
+        segments,
+        usedOcr: false
+      };
     }
 
-    // 2. Excel / Spreadsheets (.xlsx, .xls)
+    // 2. Excel / Spreadsheets (.xlsx, .xls) — one segment per sheet for multi-KPI detection
     if (
       name.endsWith('.xlsx') ||
       name.endsWith('.xls') ||
@@ -29,27 +58,38 @@ const extractDocumentText = async (file) => {
       mime.includes('excel')
     ) {
       const workbook = XLSX.read(file.buffer, { type: 'buffer' });
-      const chunks = [];
-      const sheetNames = (workbook.SheetNames || []).slice(0, 5);
+      const sheetNames = (workbook.SheetNames || []).slice(0, 8);
+      const segments = [];
+
       for (const sheetName of sheetNames) {
-        chunks.push(`Sheet: ${sheetName}`);
         const sheet = workbook.Sheets[sheetName];
-        if (sheet) {
-          const csv = XLSX.utils.sheet_to_csv(sheet);
-          const lines = csv.split('\n').slice(0, 120).join('\n');
-          chunks.push(lines);
+        if (!sheet) continue;
+        const csv = XLSX.utils.sheet_to_csv(sheet);
+        const trimmed = csv.split('\n').slice(0, 140).join('\n').trim();
+        if (trimmed) {
+          segments.push({
+            label: `Sheet: ${sheetName}`,
+            text: `Sheet: ${sheetName}\n${trimmed}`.slice(0, MAX_SEGMENT_CHARS)
+          });
         }
       }
-      return chunks.join('\n').slice(0, MAX_EXTRACTED_CHARS);
+
+      return {
+        fullText: segments.map(s => s.text).join('\n\n').slice(0, MAX_TOTAL_CHARS),
+        segments,
+        usedOcr: false
+      };
     }
 
     // 3. Word Documents (.docx)
-    if (
-      name.endsWith('.docx') ||
-      mime.includes('wordprocessingml')
-    ) {
+    if (name.endsWith('.docx') || mime.includes('wordprocessingml')) {
       const result = await mammoth.extractRawText({ buffer: file.buffer });
-      return (result.value || '').slice(0, MAX_EXTRACTED_CHARS);
+      const raw = (result.value || '').trim();
+      return {
+        fullText: raw.slice(0, MAX_TOTAL_CHARS),
+        segments: raw ? [{ label: 'Document', text: raw.slice(0, MAX_SEGMENT_CHARS) }] : [],
+        usedOcr: false
+      };
     }
 
     // 4. Plain Text / CSV / JSON / Markdown
@@ -60,14 +100,44 @@ const extractDocumentText = async (file) => {
       name.endsWith('.json') ||
       mime.startsWith('text/')
     ) {
-      return file.buffer.toString('utf8').slice(0, MAX_EXTRACTED_CHARS);
+      const raw = file.buffer.toString('utf8').trim();
+      return {
+        fullText: raw.slice(0, MAX_TOTAL_CHARS),
+        segments: raw ? [{ label: 'Document', text: raw.slice(0, MAX_SEGMENT_CHARS) }] : [],
+        usedOcr: false
+      };
     }
 
-    return '';
+    // 5. Images (.png, .jpg, .jpeg, .webp) — Local OCR via tesseract.js
+    if (
+      name.endsWith('.png') ||
+      name.endsWith('.jpg') ||
+      name.endsWith('.jpeg') ||
+      name.endsWith('.webp') ||
+      mime.startsWith('image/')
+    ) {
+      const ocrResult = await Tesseract.recognize(file.buffer, 'eng', {
+        logger: () => {} // suppress verbose progress logs
+      });
+      const raw = (ocrResult?.data?.text || '').trim();
+      return {
+        fullText: raw.slice(0, MAX_TOTAL_CHARS),
+        segments: raw ? [{ label: 'OCR Image', text: raw.slice(0, MAX_SEGMENT_CHARS) }] : [],
+        usedOcr: true
+      };
+    }
+
+    return { fullText: '', segments: [], usedOcr: false };
   } catch (err) {
-    console.warn(`[DocumentTextExtractor] Failed to extract text from "${file.originalname}":`, err.message);
-    return '';
+    console.warn(`[DocumentTextExtractor] Failed on "${file.originalname}":`, err.message);
+    return { fullText: '', segments: [], usedOcr: false };
   }
 };
 
-module.exports = { extractDocumentText };
+// Backwards-compatible helper returning flat text string
+const extractDocumentText = async (file) => {
+  const { fullText } = await extractDocumentSegments(file);
+  return fullText;
+};
+
+module.exports = { extractDocumentSegments, extractDocumentText };

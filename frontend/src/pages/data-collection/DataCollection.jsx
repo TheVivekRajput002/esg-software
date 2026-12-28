@@ -18,7 +18,8 @@ import {
   ShieldCheck,
   Pencil,
   Paperclip,
-  Loader2
+  Loader2,
+  Sparkles
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -62,6 +63,10 @@ const DataCollection = () => {
   const [formErrors, setFormErrors] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkConfirming, setBulkConfirming] = useState(false);
+  const [bulkPreview, setBulkPreview] = useState(null); // Two-phase Review modal state
+  const [useLlm, setUseLlm] = useState(() => localStorage.getItem('esg_bulk_use_llm') === 'true');
+  const [llmStatus, setLlmStatus] = useState({ configured: false, provider: null, model: null });
   const [bulkMappingResults, setBulkMappingResults] = useState([]);
   const bulkUploadInputRef = useRef(null);
   const rowFileInputRefs = useRef({});
@@ -87,16 +92,18 @@ const DataCollection = () => {
     }
   };
 
-  // Load categories, metrics & periods for form dropdowns
+  // Load categories, metrics, periods & LLM status
   const fetchMetadata = async () => {
     try {
-      const [catRes, metRes, perRes] = await Promise.all([
+      const [catRes, metRes, perRes, llmRes] = await Promise.all([
         api.get('/esg/categories'),
         api.get('/esg/metrics'),
-        api.get('/reporting-periods')
+        api.get('/reporting-periods'),
+        api.get('/evidence/llm-status').catch(() => ({ data: { success: false } }))
       ]);
       if (catRes.data.success) setCategories(catRes.data.data);
       if (metRes.data.success) setMetrics(metRes.data.data);
+      if (llmRes?.data?.success) setLlmStatus(llmRes.data.data);
       if (perRes.data.success) {
         setPeriods(perRes.data.data);
         if (perRes.data.data.length > 0 && !formHeader.reportingPeriodId) {
@@ -187,6 +194,20 @@ const DataCollection = () => {
     });
   };
 
+  const toggleLlmMode = () => {
+    setUseLlm(prev => {
+      const next = !prev;
+      localStorage.setItem('esg_bulk_use_llm', String(next));
+      if (next && !llmStatus.configured) {
+        toast.info('AI Mapping enabled (add GEMINI_API_KEY or OLLAMA_URL in backend .env; using local parser until configured).');
+      } else {
+        toast.info(next ? `AI / LLM Mapping ON (${llmStatus.provider})` : 'AI / LLM Mapping OFF (Local Parser)');
+      }
+      return next;
+    });
+  };
+
+  // Phase 1: Analyze bulk files without saving yet -> opens Review Modal
   const handleBulkEvidenceUpload = async (fileList) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
@@ -201,61 +222,204 @@ const DataCollection = () => {
       setBulkUploading(true);
       const fd = new FormData();
       if (effectivePeriodId) fd.append('periodId', effectivePeriodId);
+      fd.append('useLlm', String(useLlm));
       files.forEach(f => fd.append('files', f));
 
-      const res = await api.post('/evidence/bulk-upload', fd, {
+      const res = await api.post('/evidence/bulk-analyze', fd, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
       if (res.data.success) {
-        const results = res.data.data?.results || [];
+        const data = res.data.data;
+        // Ensure every file has at least one editable row (even if unmapped)
+        const normalizedFiles = (data.files || []).map(f => ({
+          ...f,
+          mappings:
+            f.mappings && f.mappings.length > 0
+              ? f.mappings.map((m, mi) => ({
+                  ...m,
+                  rowKey: `${f.tempFileId}_${mi}`,
+                  suggestedValue: m.suggestedValue !== null && m.suggestedValue !== undefined ? String(m.suggestedValue) : '',
+                  userModified: false
+                }))
+              : [
+                  {
+                    rowKey: `${f.tempFileId}_0`,
+                    metricId: '',
+                    metricName: '',
+                    standardCode: '',
+                    unit: '',
+                    suggestedValue: '',
+                    mappingMethod: 'unmapped',
+                    matchConfidence: 'unmapped',
+                    matchReason: 'Unmapped — select a KPI below',
+                    segmentLabel: f.usedOcr ? 'OCR Image' : 'Document',
+                    userModified: true
+                  }
+                ]
+        }));
+
+        setBulkPreview({
+          ...data,
+          files: normalizedFiles
+        });
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Bulk document analysis failed');
+    } finally {
+      setBulkUploading(false);
+      if (bulkUploadInputRef.current) bulkUploadInputRef.current.value = '';
+    }
+  };
+
+  const updatePreviewMapping = (tempFileId, rowKey, updates) => {
+    setBulkPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        files: prev.files.map(f => {
+          if (f.tempFileId !== tempFileId) return f;
+          return {
+            ...f,
+            mappings: f.mappings.map(m => {
+              if (m.rowKey !== rowKey) return m;
+              const next = { ...m, ...updates };
+              if (updates.metricId !== undefined) {
+                const full = metrics.find(x => x._id === updates.metricId);
+                next.metricName = full?.name || '';
+                next.standardCode = full?.standardCode || '';
+                next.unit = full?.unit || '';
+                next.userModified = true;
+                next.matchConfidence = updates.metricId ? 'high' : 'unmapped';
+              }
+              return next;
+            })
+          };
+        })
+      };
+    });
+  };
+
+  const addPreviewMappingRow = (tempFileId) => {
+    setBulkPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        files: prev.files.map(f => {
+          if (f.tempFileId !== tempFileId) return f;
+          return {
+            ...f,
+            mappings: [
+              ...f.mappings,
+              {
+                rowKey: `${tempFileId}_${Date.now()}_${f.mappings.length}`,
+                metricId: '',
+                metricName: '',
+                standardCode: '',
+                unit: '',
+                suggestedValue: '',
+                mappingMethod: 'manual',
+                matchConfidence: 'unmapped',
+                matchReason: 'Additional KPI mapping for this file',
+                segmentLabel: 'Manual',
+                userModified: true
+              }
+            ]
+          };
+        })
+      };
+    });
+  };
+
+  const removePreviewMappingRow = (tempFileId, rowKey) => {
+    setBulkPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        files: prev.files
+          .map(f =>
+            f.tempFileId === tempFileId
+              ? { ...f, mappings: f.mappings.filter(m => m.rowKey !== rowKey) }
+              : f
+          )
+          .filter(f => f.mappings.length > 0)
+      };
+    });
+  };
+
+  // Phase 2: Confirm reviewed mappings -> Save to MongoDB GridFS + Learn corrections + Populate Submission rows
+  const handleConfirmBulkReview = async () => {
+    if (!bulkPreview) return;
+    const confirmations = bulkPreview.files
+      .map(f => ({
+        tempFileId: f.tempFileId,
+        mappings: f.mappings
+          .filter(m => m.metricId)
+          .map(m => ({
+            metricId: m.metricId,
+            suggestedValue: m.suggestedValue,
+            mappingMethod: m.mappingMethod,
+            matchConfidence: m.matchConfidence,
+            matchReason: m.matchReason,
+            userModified: Boolean(m.userModified)
+          }))
+      }))
+      .filter(c => c.mappings.length > 0);
+
+    if (confirmations.length === 0) {
+      toast.warning('Please assign at least one file to a KPI before confirming.');
+      return;
+    }
+
+    try {
+      setBulkConfirming(true);
+      const res = await api.post('/evidence/bulk-confirm', {
+        stagingId: bulkPreview.stagingId,
+        periodId: bulkPreview.periodId,
+        confirmations
+      });
+
+      if (res.data.success) {
         toast.success(res.data.message);
-        setBulkMappingResults(results);
+        const rows = res.data.data?.confirmedRows || [];
 
-        // Auto-attach mapped files to matching KPI rows (or add rows for newly matched KPIs)
         setFormItems(prev => {
-          let updated = [...prev];
-          for (const r of results) {
-            if (!r.mappedMetric?._id) continue;
-            const mId = r.mappedMetric._id;
-            const fileName = r.evidence.originalName;
-            const fullMetric = metrics.find(m => m._id === mId);
-
-            const existingIdx = updated.findIndex(it => it.metricId === mId);
+          const updated = [...prev];
+          for (const row of rows) {
+            const existingIdx = updated.findIndex(it => it.metricId === row.metricId);
             if (existingIdx !== -1) {
               const currFiles = updated[existingIdx].evidenceFiles || [];
-              if (!currFiles.includes(fileName)) {
-                updated[existingIdx] = {
-                  ...updated[existingIdx],
-                  evidenceFiles: [...currFiles, fileName]
-                };
-              }
+              updated[existingIdx] = {
+                ...updated[existingIdx],
+                value: updated[existingIdx].value === '' && row.suggestedValue ? row.suggestedValue : updated[existingIdx].value,
+                valueSuggested: updated[existingIdx].value === '' && Boolean(row.suggestedValue),
+                evidenceFiles: currFiles.includes(row.fileName) ? currFiles : [...currFiles, row.fileName]
+              };
             } else {
               const emptyIdx = updated.findIndex(it => !it.metricId && !it.value);
               const newRow = {
-                metricId: mId,
-                categoryId: fullMetric?.categoryId?._id || fullMetric?.categoryId || '',
-                value: '',
-                unit: fullMetric?.unit || '',
+                metricId: row.metricId,
+                categoryId: row.categoryId || '',
+                value: row.suggestedValue || '',
+                valueSuggested: Boolean(row.suggestedValue),
+                unit: row.unit || '',
                 description: '',
-                evidenceFiles: [fileName],
+                evidenceFiles: [row.fileName],
                 pendingFiles: []
               };
-              if (emptyIdx !== -1) {
-                updated[emptyIdx] = newRow;
-              } else {
-                updated.push(newRow);
-              }
+              if (emptyIdx !== -1) updated[emptyIdx] = newRow;
+              else updated.push(newRow);
             }
           }
           return updated;
         });
+
+        setBulkPreview(null);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Bulk evidence upload failed');
+      toast.error(err.response?.data?.message || 'Failed to save confirmed bulk evidence');
     } finally {
-      setBulkUploading(false);
-      if (bulkUploadInputRef.current) bulkUploadInputRef.current.value = '';
+      setBulkConfirming(false);
     }
   };
 
@@ -807,12 +971,31 @@ const DataCollection = () => {
               <div className="mt-2 pt-4 border-t border-[var(--border)]">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h4 className="font-bold text-[var(--text-main)]">Measured ESG Metrics Line Items</h4>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* AI / LLM Mapping Toggle */}
+                    <button
+                      type="button"
+                      onClick={toggleLlmMode}
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                        useLlm
+                          ? 'border-purple-300 bg-purple-50 text-purple-800'
+                          : 'border-[var(--border)] bg-[var(--surface-container)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                      }`}
+                      title={
+                        llmStatus.configured
+                          ? `Toggle AI Mapping (${llmStatus.provider}: ${llmStatus.model})`
+                          : 'Toggle AI Mapping (set GEMINI_API_KEY or OLLAMA_URL in backend .env; falls back to local parser)'
+                      }
+                    >
+                      <Sparkles className={`w-3.5 h-3.5 ${useLlm ? 'text-purple-600' : ''}`} />
+                      <span>AI Mapping: {useLlm ? 'ON' : 'OFF'}</span>
+                    </button>
+
                     <input
                       ref={bulkUploadInputRef}
                       type="file"
                       multiple
-                      accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
+                      accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg,.webp"
                       className="hidden"
                       onChange={(e) => handleBulkEvidenceUpload(e.target.files)}
                     />
@@ -821,14 +1004,14 @@ const DataCollection = () => {
                       disabled={bulkUploading}
                       onClick={() => bulkUploadInputRef.current?.click()}
                       className="px-2.5 py-1 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-50"
-                      title="Upload multiple evidence files in bulk and auto-map to KPIs"
+                      title="Upload multiple documents (PDF, Excel, Word, Images/OCR) to review & auto-map to KPIs"
                     >
                       {bulkUploading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <UploadCloud className="w-3.5 h-3.5" />
                       )}
-                      <span>{bulkUploading ? 'Uploading...' : 'Bulk Upload'}</span>
+                      <span>{bulkUploading ? 'Analyzing...' : 'Bulk Upload'}</span>
                     </button>
 
                     <button
@@ -941,14 +1124,22 @@ const DataCollection = () => {
 
                         {/* Numeric Value */}
                         <div>
-                          <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                            Actual Value *
+                          <label className="flex items-center justify-between text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                            <span>Actual Value *</span>
+                            {item.valueSuggested && (
+                              <span className="text-[9px] font-bold text-purple-700 bg-purple-50 px-1 rounded border border-purple-200">
+                                Suggested
+                              </span>
+                            )}
                           </label>
                           <input
                             type="number"
                             step="any"
                             value={item.value}
-                            onChange={(e) => handleItemChange(idx, 'value', e.target.value)}
+                            onChange={(e) => {
+                              handleItemChange(idx, 'value', e.target.value);
+                              if (item.valueSuggested) handleItemChange(idx, 'valueSuggested', false);
+                            }}
                             placeholder="0.00"
                             className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-xs"
                             required
@@ -1071,6 +1262,196 @@ const DataCollection = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Bulk Upload Review & Confirm (Phase 1 -> Phase 2) */}
+      {bulkPreview && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-[60] overflow-y-auto">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden my-auto">
+            {/* Header */}
+            <div className="p-4 sm:p-5 border-b border-[var(--border)] bg-[var(--surface-container)] flex items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-[var(--text-main)]">
+                    Review Bulk Upload Mappings ({bulkPreview.files.length} file{bulkPreview.files.length > 1 ? 's' : ''})
+                  </h3>
+                  {bulkPreview.llmUsed ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200 inline-flex items-center gap-1">
+                      <Sparkles className="w-3 h-3" /> AI ({bulkPreview.llmProvider})
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      Local Parser ({bulkPreview.candidateKpisCount} Adopted KPIs)
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  Verify or adjust mapped KPIs and extracted values before saving. Any manual correction is learned automatically for future uploads.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkPreview(null)}
+                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-4 sm:p-5 overflow-y-auto flex-1 flex flex-col gap-4 text-xs">
+              {bulkPreview.files.map((fileObj) => (
+                <div
+                  key={fileObj.tempFileId}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface-container)]/50 overflow-hidden"
+                >
+                  <div className="px-3.5 py-2.5 bg-[var(--surface-container)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                      <span className="font-bold text-[var(--text-main)] truncate">{fileObj.originalName}</span>
+                      <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                        {Math.max(1, Math.round((fileObj.fileSize || 0) / 1024))} KB
+                      </span>
+                      {fileObj.usedOcr && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                          OCR Extracted
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => addPreviewMappingRow(fileObj.tempFileId)}
+                      className="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)] text-[11px] font-semibold text-[var(--primary)] inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Map Another KPI</span>
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-[var(--border)]">
+                    {fileObj.mappings.map((m) => (
+                      <div key={m.rowKey} className="p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center bg-[var(--surface)]">
+                        {/* KPI Dropdown */}
+                        <div className="sm:col-span-5">
+                          <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                            Target KPI {m.segmentLabel ? `(${m.segmentLabel})` : ''}
+                          </label>
+                          <select
+                            value={m.metricId}
+                            onChange={(e) =>
+                              updatePreviewMapping(fileObj.tempFileId, m.rowKey, { metricId: e.target.value })
+                            }
+                            className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${
+                              m.metricId
+                                ? 'bg-[var(--surface-container)] border-[var(--border)] text-[var(--text-main)]'
+                                : 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                            }`}
+                          >
+                            <option value="">Select KPI...</option>
+                            {metrics.map(met => (
+                              <option key={met._id} value={met._id}>
+                                {met.standardCode ? `[${met.standardCode}] ` : ''}{met.name} ({met.unit})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Suggested Value */}
+                        <div className="sm:col-span-3">
+                          <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                            Suggested Value {m.unit ? `(${m.unit})` : ''}
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={m.suggestedValue}
+                            onChange={(e) =>
+                              updatePreviewMapping(fileObj.tempFileId, m.rowKey, { suggestedValue: e.target.value })
+                            }
+                            placeholder="Optional"
+                            className="w-full px-2.5 py-1.5 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs"
+                          />
+                        </div>
+
+                        {/* Confidence & Reason */}
+                        <div className="sm:col-span-3 min-w-0">
+                          <div className="flex items-center gap-1.5 mb-0.5">
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase border ${
+                                m.mappingMethod === 'auto_llm'
+                                  ? 'bg-purple-100 text-purple-800 border-purple-200'
+                                  : m.mappingMethod === 'auto_learned'
+                                    ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                                    : m.matchConfidence === 'high'
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                      : m.matchConfidence === 'medium'
+                                        ? 'bg-sky-100 text-sky-800 border-sky-200'
+                                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {m.mappingMethod === 'auto_llm'
+                                ? 'AI Match'
+                                : m.mappingMethod === 'auto_learned'
+                                  ? 'Learned'
+                                  : m.userModified
+                                    ? 'Manual'
+                                    : m.matchConfidence}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-[var(--text-muted)] truncate" title={m.matchReason}>
+                            {m.matchReason}
+                          </div>
+                        </div>
+
+                        {/* Remove Row */}
+                        <div className="sm:col-span-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => removePreviewMappingRow(fileObj.tempFileId, m.rowKey)}
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50"
+                            title="Remove mapping"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-container)] flex items-center justify-between gap-3">
+              <span className="text-[11px] text-[var(--text-muted)]">
+                Nothing is saved to MongoDB until you click Confirm.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkPreview(null)}
+                  className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold hover:bg-[var(--surface-high)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkConfirming}
+                  onClick={handleConfirmBulkReview}
+                  className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                >
+                  {bulkConfirming ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>{bulkConfirming ? 'Saving to MongoDB...' : 'Confirm & Apply to Submission'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
