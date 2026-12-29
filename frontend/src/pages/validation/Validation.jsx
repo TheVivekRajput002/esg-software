@@ -41,6 +41,7 @@ const Validation = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeSubmission, setActiveSubmission] = useState(null);
   const [lineItems, setLineItems] = useState([]);
+  const [submissionEvidences, setSubmissionEvidences] = useState([]);
   const [checkedItemIds, setCheckedItemIds] = useState(new Set());
   const [validatorNotes, setValidatorNotes] = useState('');
   const [processing, setProcessing] = useState(false);
@@ -78,9 +79,10 @@ const Validation = () => {
       setProcessing(true);
       const res = await api.get(`/validation/submission/${subId}`);
       if (res.data.success) {
-        const { submission, items } = res.data.data;
+        const { submission, items, evidences } = res.data.data;
         setActiveSubmission(submission);
         setLineItems(items);
+        setSubmissionEvidences(evidences || []);
         setValidatorNotes(submission.validationNotes || '');
 
         // Pre-check items that are already marked validated, or all if none yet
@@ -101,6 +103,31 @@ const Validation = () => {
   };
 
   // Toggle individual line item checkbox
+  const handleOpenEvidenceFile = async (evRecord, fallbackName) => {
+    if (!evRecord?._id) return;
+    try {
+      const res = await api.get(`/evidence/${evRecord._id}/download?inline=1`, {
+        responseType: 'blob'
+      });
+      const blob = new Blob([res.data], {
+        type: evRecord.mimeType || res.headers['content-type'] || 'application/octet-stream'
+      });
+      const url = window.URL.createObjectURL(blob);
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = evRecord.originalName || fallbackName || 'evidence';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+    } catch {
+      toast.error('Failed to open evidence document');
+    }
+  };
+
   const toggleItemCheck = (itemId) => {
     const updated = new Set(checkedItemIds);
     if (updated.has(itemId)) {
@@ -635,10 +662,38 @@ const Validation = () => {
 
                                   <td className="py-2.5 px-3">
                                     {item.evidenceFiles && item.evidenceFiles.length > 0 ? (
-                                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                        <FileText className="w-3.5 h-3.5" />
-                                        {item.evidenceFiles[0]}
-                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {item.evidenceFiles.map((fname, fIdx) => {
+                                          const metricIdStr = String(item.metricId?._id || item.metricId || '');
+                                          const matchedEv =
+                                            submissionEvidences.find(
+                                              ev => ev.originalName === fname && String(ev.metricId) === metricIdStr
+                                            ) ||
+                                            submissionEvidences.find(ev => ev.originalName === fname);
+
+                                          return matchedEv ? (
+                                            <button
+                                              key={fIdx}
+                                              type="button"
+                                              onClick={() => handleOpenEvidenceFile(matchedEv, fname)}
+                                              title={`Click to view/download ${fname}`}
+                                              className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200 transition-colors cursor-pointer"
+                                            >
+                                              <FileText className="w-3.5 h-3.5 shrink-0" />
+                                              <span className="truncate max-w-[200px]">{fname}</span>
+                                            </button>
+                                          ) : (
+                                            <span
+                                              key={fIdx}
+                                              title={fname}
+                                              className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"
+                                            >
+                                              <FileText className="w-3.5 h-3.5 shrink-0" />
+                                              <span className="truncate max-w-[200px]">{fname}</span>
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
                                     ) : (
                                       <span className="text-[var(--text-muted)] italic">No file attached</span>
                                     )}

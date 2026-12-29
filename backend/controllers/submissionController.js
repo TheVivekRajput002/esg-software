@@ -4,6 +4,7 @@ const EsgMetric = require('../models/EsgMetric');
 const EsgTarget = require('../models/EsgTarget');
 const TargetProgress = require('../models/TargetProgress');
 const ValidationResult = require('../models/ValidationResult');
+const Evidence = require('../models/Evidence');
 const { runValidationForSubmission } = require('../services/validationService');
 const { logAuditAction } = require('../utils/auditLogger');
 
@@ -93,21 +94,29 @@ const getSubmissionById = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Access denied to this organization resource' });
     }
 
-    const items = await EsgData.find({ submissionId: submission._id })
-      .populate('metricId')
-      .populate('categoryId')
-      .sort({ createdAt: 1 });
-
-    const validationResults = await ValidationResult.find({ submissionId: submission._id })
-      .populate('ruleId')
-      .populate('validatedBy', 'name');
+    const [items, validationResults, evidences] = await Promise.all([
+      EsgData.find({ submissionId: submission._id })
+        .populate('metricId')
+        .populate('categoryId')
+        .sort({ createdAt: 1 }),
+      ValidationResult.find({ submissionId: submission._id })
+        .populate('ruleId')
+        .populate('validatedBy', 'name'),
+      Evidence.find({
+        organizationId: submission.organizationId._id || submission.organizationId,
+        reportingPeriodId: submission.reportingPeriodId?._id || submission.reportingPeriodId
+      })
+        .select('_id metricId originalName mimeType fileSize')
+        .sort({ createdAt: -1 })
+    ]);
 
     res.json({
       success: true,
       data: {
         submission,
         items,
-        validationResults
+        validationResults,
+        evidences
       }
     });
   } catch (error) {

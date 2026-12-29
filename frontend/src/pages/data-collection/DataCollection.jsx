@@ -72,6 +72,29 @@ const DataCollection = () => {
     }
   };
 
+  const handleOpenEvidenceFile = async (evRecord, fallbackName) => {
+    if (!evRecord?._id) return;
+    try {
+      const res = await api.get(`/evidence/${evRecord._id}/download?inline=1`, {
+        responseType: 'blob'
+      });
+      const blob = new Blob([res.data], { type: evRecord.mimeType || res.headers['content-type'] || 'application/octet-stream' });
+      const url = window.URL.createObjectURL(blob);
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = evRecord.originalName || fallbackName || 'evidence';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+    } catch {
+      toast.error('Failed to open evidence document');
+    }
+  };
+
   // Actions
   const handleApprove = async (subOrId) => {
     const subId = typeof subOrId === 'object' && subOrId !== null ? subOrId._id : subOrId;
@@ -403,11 +426,38 @@ const DataCollection = () => {
                           <td className="py-2.5 px-3 text-[var(--text-muted)]">{it.unit}</td>
                           <td className="py-2.5 px-3 text-[var(--text-muted)]">
                             {it.evidenceFiles && it.evidenceFiles.length > 0 ? (
-                              <span className="inline-flex items-center gap-1 text-[var(--primary)] font-medium">
-                                <FileText className="w-3.5 h-3.5" />
-                                {it.evidenceFiles[0]}
-                                {it.evidenceFiles.length > 1 ? ` (+${it.evidenceFiles.length - 1})` : ''}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {it.evidenceFiles.map((fname, fIdx) => {
+                                  const metricIdStr = String(it.metricId?._id || it.metricId || '');
+                                  const matchedEv =
+                                    (submissionDetails.evidences || []).find(
+                                      ev => ev.originalName === fname && String(ev.metricId) === metricIdStr
+                                    ) ||
+                                    (submissionDetails.evidences || []).find(ev => ev.originalName === fname);
+
+                                  return matchedEv ? (
+                                    <button
+                                      key={fIdx}
+                                      type="button"
+                                      onClick={() => handleOpenEvidenceFile(matchedEv, fname)}
+                                      title={`Click to view/download ${fname}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-medium text-[11px] transition-colors cursor-pointer"
+                                    >
+                                      <FileText className="w-3 h-3 shrink-0 text-emerald-700" />
+                                      <span className="truncate max-w-[200px]">{fname}</span>
+                                    </button>
+                                  ) : (
+                                    <span
+                                      key={fIdx}
+                                      title={fname}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface-container)] text-[var(--primary)] border border-[var(--border)] font-medium text-[11px]"
+                                    >
+                                      <FileText className="w-3 h-3 shrink-0" />
+                                      <span className="truncate max-w-[200px]">{fname}</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             ) : (
                               'None'
                             )}

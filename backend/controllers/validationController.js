@@ -3,6 +3,7 @@ const ValidationRule = require('../models/ValidationRule');
 const ValidationResult = require('../models/ValidationResult');
 const EsgSubmission = require('../models/EsgSubmission');
 const EsgData = require('../models/EsgData');
+const Evidence = require('../models/Evidence');
 const { logAuditAction } = require('../utils/auditLogger');
 const { runValidationForSubmission } = require('../services/validationService');
 
@@ -108,16 +109,25 @@ const getSubmissionForValidation = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Submission not found' });
     }
 
-    const items = await EsgData.find({ submissionId: submission._id })
-      .populate('metricId', 'name unit code categoryId')
-      .populate('categoryId', 'name code')
-      .sort({ createdAt: 1 });
+    const [items, evidences] = await Promise.all([
+      EsgData.find({ submissionId: submission._id })
+        .populate('metricId', 'name unit code categoryId')
+        .populate('categoryId', 'name code')
+        .sort({ createdAt: 1 }),
+      Evidence.find({
+        organizationId: submission.organizationId?._id || submission.organizationId,
+        reportingPeriodId: submission.reportingPeriodId?._id || submission.reportingPeriodId
+      })
+        .select('_id metricId originalName mimeType fileSize')
+        .sort({ createdAt: -1 })
+    ]);
 
     res.json({
       success: true,
       data: {
         submission,
-        items
+        items,
+        evidences
       }
     });
   } catch (error) {
