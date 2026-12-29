@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   UploadCloud,
   Plus,
-  CheckCircle,
   AlertTriangle,
   FileText,
   X,
@@ -14,12 +13,36 @@ import {
   Paperclip,
   Loader2,
   Sparkles,
-  Info,
-  ArrowUpRight
+  Info
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+
+let rowCounter = 1;
+const nextRowId = () => `row_${Date.now()}_${rowCounter++}`;
+
+const createEmptyItem = () => ({
+  rowId: nextRowId(),
+  metricId: '',
+  categoryId: '',
+  value: '',
+  valueSuggested: false,
+  unit: '',
+  description: '',
+  evidenceFiles: [],
+  pendingFiles: [],
+  bulkMeta: null,
+  reviewed: false
+});
+
+const isBlankManualItem = (it) =>
+  !it.bulkMeta &&
+  !it.metricId &&
+  it.value === '' &&
+  !it.description &&
+  (!it.evidenceFiles || it.evidenceFiles.length === 0) &&
+  (!it.pendingFiles || it.pendingFiles.length === 0);
 
 const CreateSubmission = () => {
   const navigate = useNavigate();
@@ -45,24 +68,31 @@ const CreateSubmission = () => {
     isDraft: false
   });
 
-  const [formItems, setFormItems] = useState([
-    { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }
-  ]);
+  // Unified KPI items list (holds BOTH manual entries & bulk-uploaded mapped documents)
+  const [formItems, setFormItems] = useState([createEmptyItem()]);
+
+  // Active background OCR batches: [{ stagingId, periodId, files: [processingFileObj, ...] }]
+  const [processingBatches, setProcessingBatches] = useState([]);
+
+  // Latest bulk upload summary pill metadata (optional header info)
+  const [lastBulkSummary, setLastBulkSummary] = useState(null);
 
   const [formErrors, setFormErrors] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [bulkUploading, setBulkUploading] = useState(false);
-  const [bulkConfirming, setBulkConfirming] = useState(false);
-  const [bulkPreview, setBulkPreview] = useState(null);
   const [useLlm, setUseLlm] = useState(() => localStorage.getItem('esg_bulk_use_llm') === 'true');
   const [llmStatus, setLlmStatus] = useState({ configured: false, provider: null, model: null });
 
-  // Floating tooltip state for Match & Source info icon (prevents table overflow clipping)
+  // Floating non-clipping tooltip state for Match `ⓘ` hover icon
   const [matchTooltip, setMatchTooltip] = useState(null);
 
   const bulkUploadInputRef = useRef(null);
-  const bulkSectionRef = useRef(null);
   const rowFileInputRefs = useRef({});
+  const metricsRef = useRef([]);
+
+  useEffect(() => {
+    metricsRef.current = metrics;
+  }, [metrics]);
 
   useEffect(() => {
     if (!canSubmit) {
@@ -82,6 +112,7 @@ const CreateSubmission = () => {
         const loadedMetrics = metRes.data.success ? metRes.data.data : [];
         const loadedPeriods = perRes.data.success ? perRes.data.data : [];
         setMetrics(loadedMetrics);
+        metricsRef.current = loadedMetrics;
         setPeriods(loadedPeriods);
         if (llmRes?.data?.success) setLlmStatus(llmRes.data.data);
 
@@ -110,6 +141,7 @@ const CreateSubmission = () => {
             if (items.length > 0) {
               setFormItems(
                 items.map(it => ({
+                  rowId: nextRowId(),
                   metricId: it.metricId?._id || it.metricId || '',
                   categoryId:
                     it.categoryId?._id ||
@@ -118,10 +150,13 @@ const CreateSubmission = () => {
                     it.metricId?.categoryId ||
                     '',
                   value: it.value !== undefined && it.value !== null ? String(it.value) : '',
+                  valueSuggested: false,
                   unit: it.unit || it.metricId?.unit || '',
                   description: it.description || '',
                   evidenceFiles: Array.isArray(it.evidenceFiles) ? it.evidenceFiles : [],
-                  pendingFiles: []
+                  pendingFiles: [],
+                  bulkMeta: null,
+                  reviewed: false
                 }))
               );
             }
@@ -129,7 +164,7 @@ const CreateSubmission = () => {
         } else if (defaultPeriodId) {
           setFormHeader(prev => ({ ...prev, reportingPeriodId: defaultPeriodId }));
         }
-      } catch (err) {
+      } catch {
         toast.error('Failed to initialize submission form');
       } finally {
         setLoadingInitial(false);
@@ -139,163 +174,135 @@ const CreateSubmission = () => {
     loadData();
   }, [editingSubmissionId, canSubmit, navigate]);
 
-  const handleMetricSelect = (index, metricId) => {
-    const selected = metrics.find(m => m._id === metricId);
-    const updated = [...formItems];
-    updated[index].metricId = metricId;
-    if (selected) {
-      updated[index].unit = selected.unit;
-      updated[index].categoryId = selected.categoryId?._id || selected.categoryId;
-    }
-    setFormItems(updated);
-  };
+  // Convert a ready bulk-analyzed file into 1 or more unified Metric Line Item objects
+  const convertBulkFileToFormItems = (fileObj, stagingId, periodId, { justCompleted = false } = {}) => {
+    const currentMetrics = metricsRef.current;
+    const rawMappings =
+      fileObj.mappings && fileObj.mappings.length > 0
+        ? fileObj.mappings
+        : [
+            {
+              metricId: '',
+              metricName: '',
+              standardCode: '',
+              unit: '',
+              suggestedValue: '',
+              mappingMethod: 'unmapped',
+              matchConfidence: 'unmapped',
+              matchReason: 'Unmapped — select the target KPI from the Metric dropdown',
+              segmentLabel: fileObj.usedOcr ? 'OCR Document' : 'Document'
+            }
+          ];
 
-  const handleItemChange = (index, field, value) => {
-    const updated = [...formItems];
-    updated[index][field] = value;
-    setFormItems(updated);
-  };
-
-  const addFormRow = () => {
-    setFormItems([
-      ...formItems,
-      { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }
-    ]);
-  };
-
-  const removeFormRow = (index) => {
-    if (formItems.length > 1) {
-      setFormItems(formItems.filter((_, i) => i !== index));
-    } else {
-      setFormItems([
-        { metricId: '', categoryId: '', value: '', unit: '', description: '', evidenceFiles: [], pendingFiles: [] }
-      ]);
-    }
-  };
-
-  const handleRowFileSelect = (index, fileList) => {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) return;
-    setFormItems(prev => {
-      const updated = [...prev];
-      const existingPending = updated[index].pendingFiles || [];
-      const existingNames = updated[index].evidenceFiles || [];
-      updated[index] = {
-        ...updated[index],
-        pendingFiles: [...existingPending, ...files],
-        evidenceFiles: [...new Set([...existingNames, ...files.map(f => f.name)])]
+    return rawMappings.map((m) => {
+      const fullMetric = currentMetrics.find(x => String(x._id) === String(m.metricId));
+      const hasVal = m.suggestedValue !== null && m.suggestedValue !== undefined && m.suggestedValue !== '';
+      return {
+        rowId: nextRowId(),
+        metricId: m.metricId || '',
+        categoryId:
+          m.categoryId ||
+          fullMetric?.categoryId?._id ||
+          fullMetric?.categoryId ||
+          '',
+        value: hasVal ? String(m.suggestedValue) : '',
+        valueSuggested: hasVal,
+        unit: m.unit || fullMetric?.unit || '',
+        description: '',
+        evidenceFiles: [fileObj.originalName],
+        pendingFiles: [],
+        reviewed: false,
+        bulkMeta: {
+          stagingId,
+          periodId,
+          tempFileId: fileObj.tempFileId,
+          originalName: fileObj.originalName,
+          fileSize: fileObj.fileSize,
+          pipeline: fileObj.pipeline,
+          usedOcr: Boolean(fileObj.usedOcr),
+          mappingMethod: m.mappingMethod || 'auto_content',
+          matchConfidence: m.matchConfidence || (m.metricId ? 'high' : 'unmapped'),
+          matchReason: m.matchReason || 'Matched automatically from document content',
+          segmentLabel: m.segmentLabel || '',
+          userModified: !m.metricId,
+          rememberCorrection: false,
+          justCompleted
+        }
       };
-      return updated;
-    });
-    if (rowFileInputRefs.current[index]) {
-      rowFileInputRefs.current[index].value = '';
-    }
-  };
-
-  const handleRemoveRowFile = (rowIndex, fileName) => {
-    setFormItems(prev => {
-      const updated = [...prev];
-      updated[rowIndex] = {
-        ...updated[rowIndex],
-        evidenceFiles: (updated[rowIndex].evidenceFiles || []).filter(n => n !== fileName),
-        pendingFiles: (updated[rowIndex].pendingFiles || []).filter(f => f.name !== fileName)
-      };
-      return updated;
     });
   };
 
-  const toggleLlmMode = () => {
-    setUseLlm(prev => {
-      const next = !prev;
-      localStorage.setItem('esg_bulk_use_llm', String(next));
-      if (next && !llmStatus.configured) {
-        toast.info('AI Mapping enabled (configure GROQ_API_KEY, GEMINI_API_KEY, or OLLAMA_URL in backend .env; using local parser until configured).');
-      } else {
-        toast.info(next ? `AI / LLM Mapping ON (${llmStatus.provider})` : 'AI / LLM Mapping OFF (Local Parser)');
-      }
-      return next;
-    });
-  };
-
-  const normalizePreviewFile = (f, opts = {}) => ({
-    ...f,
-    completedSeq: f.status === 'processing' ? null : (opts.completedSeq ?? Date.now()),
-    justCompleted: Boolean(opts.justCompleted),
-    reviewed: false,
-    mappings:
-      f.status === 'processing'
-        ? []
-        : f.mappings && f.mappings.length > 0
-          ? f.mappings.map((m, mi) => ({
-              ...m,
-              rowKey: `${f.tempFileId}_${mi}`,
-              suggestedValue:
-                m.suggestedValue !== null && m.suggestedValue !== undefined ? String(m.suggestedValue) : '',
-              userModified: false,
-              rememberCorrection: false
-            }))
-          : [
-              {
-                rowKey: `${f.tempFileId}_0`,
-                metricId: '',
-                metricName: '',
-                standardCode: '',
-                unit: '',
-                suggestedValue: '',
-                mappingMethod: 'unmapped',
-                matchConfidence: 'unmapped',
-                matchReason: 'Unmapped — select a KPI from the dropdown',
-                segmentLabel: f.usedOcr ? 'OCR Image' : 'Document',
-                userModified: true,
-                rememberCorrection: false
-              }
-            ]
-  });
-
-  // Progressive polling for background Scanned PDF / Image OCR results
+  // Poll background OCR status for any processing batches; append newly completed OCR cards at bottom of completed items
   useEffect(() => {
-    if (!bulkPreview || bulkPreview.allDone || !bulkPreview.stagingId) return;
+    if (processingBatches.length === 0) return;
 
     const timer = setInterval(async () => {
-      try {
-        const res = await api.get(`/evidence/bulk-status/${bulkPreview.stagingId}`);
-        if (res.data.success) {
-          const live = res.data.data;
-          setBulkPreview(prev => {
-            if (!prev || prev.stagingId !== live.stagingId) return prev;
-            const liveById = new Map((live.files || []).map(f => [f.tempFileId, f]));
-            let nextSeq = prev.files.reduce(
-              (max, f) => (typeof f.completedSeq === 'number' && f.completedSeq > max ? f.completedSeq : max),
-              0
-            );
-            const mergedFiles = prev.files.map(existingFile => {
-              const updated = liveById.get(existingFile.tempFileId);
-              if (!updated) return existingFile;
-              if (existingFile.status === 'processing' && updated.status !== 'processing') {
-                nextSeq += 1;
-                return normalizePreviewFile(updated, { completedSeq: nextSeq, justCompleted: true });
-              }
-              return existingFile;
-            });
+      for (const batch of processingBatches) {
+        try {
+          const res = await api.get(`/evidence/bulk-status/${batch.stagingId}`);
+          if (!res.data.success) continue;
 
-            return {
-              ...prev,
-              allDone: live.allDone,
-              llmUsed: live.llmUsed || prev.llmUsed,
-              pipelineSummary: live.pipelineSummary || prev.pipelineSummary,
-              files: mergedFiles
-            };
-          });
+          const live = res.data.data;
+          const liveMap = new Map((live.files || []).map(f => [f.tempFileId, f]));
+
+          const newlyReadyFiles = [];
+          const stillProcessing = [];
+
+          for (const pf of batch.files) {
+            const updated = liveMap.get(pf.tempFileId);
+            if (!updated || updated.status === 'processing') {
+              stillProcessing.push(pf);
+            } else {
+              newlyReadyFiles.push(updated);
+            }
+          }
+
+          if (newlyReadyFiles.length > 0 || live.allDone) {
+            if (newlyReadyFiles.length > 0) {
+              const newFormCards = newlyReadyFiles.flatMap(f =>
+                convertBulkFileToFormItems(f, batch.stagingId, batch.periodId, { justCompleted: true })
+              );
+              setFormItems(prev => {
+                // Replace single untouched blank item if it's the only card, otherwise append cleanly at bottom of completed cards
+                if (prev.length === 1 && isBlankManualItem(prev[0])) {
+                  return newFormCards;
+                }
+                return [...prev, ...newFormCards];
+              });
+            }
+
+            if (live.pipelineSummary || live.llmUsed) {
+              setLastBulkSummary(prev =>
+                prev && prev.stagingId === batch.stagingId
+                  ? {
+                      ...prev,
+                      llmUsed: live.llmUsed || prev.llmUsed,
+                      pipelineSummary: live.pipelineSummary || prev.pipelineSummary
+                    }
+                  : prev
+              );
+            }
+
+            setProcessingBatches(prev =>
+              prev
+                .map(b =>
+                  b.stagingId === batch.stagingId
+                    ? { ...b, files: live.allDone ? [] : stillProcessing }
+                    : b
+                )
+                .filter(b => b.files.length > 0)
+            );
+          }
+        } catch {
+          // ignore transient poll error
         }
-      } catch {
-        // ignore transient poll errors
       }
     }, 600);
 
     return () => clearInterval(timer);
-  }, [bulkPreview?.stagingId, bulkPreview?.allDone]);
+  }, [processingBatches]);
 
-  // Phase 1: Analyze bulk files -> Render inline in the below section of this page
+  // Bulk Upload Handler -> Directly populates unified Measured ESG Metrics Line Items cards!
   const handleBulkEvidenceUpload = async (fileList) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
@@ -319,20 +326,43 @@ const CreateSubmission = () => {
 
       if (res.data.success) {
         const data = res.data.data;
-        let readySeq = 0;
-        setBulkPreview({
-          ...data,
-          allDone: data.allDone !== false,
-          files: (data.files || []).map(f =>
-            normalizePreviewFile(f, {
-              completedSeq: f.status === 'processing' ? null : ++readySeq,
+        const readyFiles = (data.files || []).filter(f => f.status !== 'processing');
+        const pendingOcrFiles = (data.files || []).filter(f => f.status === 'processing');
+
+        setLastBulkSummary({
+          stagingId: data.stagingId,
+          totalFiles: (data.files || []).length,
+          llmUsed: data.llmUsed,
+          llmProvider: data.llmProvider,
+          candidateKpisCount: data.candidateKpisCount,
+          pipelineSummary: data.pipelineSummary
+        });
+
+        if (readyFiles.length > 0) {
+          const newCards = readyFiles.flatMap(f =>
+            convertBulkFileToFormItems(f, data.stagingId, data.periodId || effectivePeriodId, {
               justCompleted: false
             })
-          )
-        });
-        setTimeout(() => {
-          bulkSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 100);
+          );
+
+          setFormItems(prev => {
+            if (prev.length === 1 && isBlankManualItem(prev[0])) {
+              return newCards;
+            }
+            return [...prev, ...newCards];
+          });
+        }
+
+        if (pendingOcrFiles.length > 0) {
+          setProcessingBatches(prev => [
+            ...prev,
+            {
+              stagingId: data.stagingId,
+              periodId: data.periodId || effectivePeriodId,
+              files: pendingOcrFiles
+            }
+          ]);
+        }
       }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Bulk document analysis failed');
@@ -342,158 +372,135 @@ const CreateSubmission = () => {
     }
   };
 
-  const togglePreviewFileReviewed = (tempFileId) => {
-    setBulkPreview(prev => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        files: prev.files.map(f =>
-          f.tempFileId === tempFileId
-            ? { ...f, reviewed: !f.reviewed, justCompleted: false }
-            : f
-        )
-      };
-    });
-  };
-
-  const updatePreviewMapping = (tempFileId, rowKey, updates) => {
-    setBulkPreview(prev => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        files: prev.files.map(f => {
-          if (f.tempFileId !== tempFileId) return f;
-          return {
-            ...f,
-            justCompleted: false,
-            mappings: f.mappings.map(m => {
-              if (m.rowKey !== rowKey) return m;
-              const next = { ...m, ...updates };
-              if (updates.metricId !== undefined) {
-                const full = metrics.find(x => x._id === updates.metricId);
-                next.metricName = full?.name || '';
-                next.standardCode = full?.standardCode || '';
-                next.unit = full?.unit || '';
-                next.userModified = true;
-                next.matchConfidence = updates.metricId ? 'high' : 'unmapped';
-              }
-              return next;
-            })
-          };
-        })
-      };
-    });
-  };
-
-  const removePreviewMappingRow = (tempFileId, rowKey) => {
-    setBulkPreview(prev => {
-      if (!prev) return prev;
-      const remainingFiles = prev.files
-        .map(f =>
-          f.tempFileId === tempFileId
-            ? { ...f, mappings: f.mappings.filter(m => m.rowKey !== rowKey) }
-            : f
-        )
-        .filter(f => f.status === 'processing' || f.mappings.length > 0);
-
-      if (remainingFiles.length === 0) return null;
-      return { ...prev, files: remainingFiles };
-    });
-  };
-
-  // Helper to merge confirmed bulk rows into formItems list cleanly
-  const mergeConfirmedBulkRowsIntoItems = (currentItems, confirmedRows) => {
-    const updated = [...currentItems];
-    for (const row of confirmedRows) {
-      const existingIdx = updated.findIndex(it => it.metricId === row.metricId);
-      if (existingIdx !== -1) {
-        const currFiles = updated[existingIdx].evidenceFiles || [];
-        updated[existingIdx] = {
-          ...updated[existingIdx],
-          value:
-            updated[existingIdx].value === '' && row.suggestedValue !== '' && row.suggestedValue !== null && row.suggestedValue !== undefined
-              ? String(row.suggestedValue)
-              : updated[existingIdx].value,
-          valueSuggested:
-            updated[existingIdx].value === '' && Boolean(row.suggestedValue),
-          evidenceFiles: currFiles.includes(row.fileName)
-            ? currFiles
-            : [...currFiles, row.fileName]
-        };
+  const toggleLlmMode = () => {
+    setUseLlm(prev => {
+      const next = !prev;
+      localStorage.setItem('esg_bulk_use_llm', String(next));
+      if (next && !llmStatus.configured) {
+        toast.info('AI Mapping enabled (configure GROQ_API_KEY, GEMINI_API_KEY, or OLLAMA_URL in backend .env; using local parser until configured).');
       } else {
-        const emptyIdx = updated.findIndex(it => !it.metricId && !it.value);
-        const newRow = {
-          metricId: row.metricId,
-          categoryId: row.categoryId || '',
-          value:
-            row.suggestedValue !== null && row.suggestedValue !== undefined
-              ? String(row.suggestedValue)
-              : '',
-          valueSuggested: Boolean(row.suggestedValue),
-          unit: row.unit || '',
-          description: '',
-          evidenceFiles: [row.fileName],
-          pendingFiles: []
+        toast.info(next ? `AI / LLM Mapping ON (${llmStatus.provider})` : 'AI / LLM Mapping OFF (Local Parser)');
+      }
+      return next;
+    });
+  };
+
+  const handleMetricSelect = (rowId, metricId) => {
+    const selected = metrics.find(m => m._id === metricId);
+    setFormItems(prev =>
+      prev.map(it => {
+        if (it.rowId !== rowId) return it;
+        return {
+          ...it,
+          metricId,
+          unit: selected ? selected.unit : '',
+          categoryId: selected ? (selected.categoryId?._id || selected.categoryId || '') : '',
+          bulkMeta: it.bulkMeta
+            ? {
+                ...it.bulkMeta,
+                userModified: true,
+                justCompleted: false,
+                matchConfidence: metricId ? 'high' : 'unmapped'
+              }
+            : null
         };
-        if (emptyIdx !== -1) updated[emptyIdx] = newRow;
-        else updated.push(newRow);
-      }
-    }
-    return updated;
+      })
+    );
   };
 
-  // Optional standalone action: Apply bulk upload table rows into the form items card above
-  const handleApplyBulkToForm = async () => {
-    if (!bulkPreview) return;
-    if (bulkPreview.allDone === false) {
-      toast.warning('Please wait for background OCR files to finish processing.');
-      return;
-    }
+  const handleItemChange = (rowId, field, value) => {
+    setFormItems(prev =>
+      prev.map(it => {
+        if (it.rowId !== rowId) return it;
+        const next = { ...it, [field]: value };
+        if (it.bulkMeta && it.bulkMeta.justCompleted) {
+          next.bulkMeta = { ...it.bulkMeta, justCompleted: false };
+        }
+        return next;
+      })
+    );
+  };
 
-    const confirmations = bulkPreview.files
-      .map(f => ({
-        tempFileId: f.tempFileId,
-        mappings: f.mappings
-          .filter(m => m.metricId)
-          .map(m => ({
-            metricId: m.metricId,
-            suggestedValue: m.suggestedValue,
-            mappingMethod: m.mappingMethod,
-            matchConfidence: m.matchConfidence,
-            matchReason: m.matchReason,
-            userModified: Boolean(m.userModified),
-            rememberCorrection: Boolean(m.rememberCorrection)
-          }))
-      }))
-      .filter(c => c.mappings.length > 0);
+  const toggleItemReviewed = (rowId) => {
+    setFormItems(prev =>
+      prev.map(it =>
+        it.rowId === rowId
+          ? {
+              ...it,
+              reviewed: !it.reviewed,
+              bulkMeta: it.bulkMeta ? { ...it.bulkMeta, justCompleted: false } : null
+            }
+          : it
+      )
+    );
+  };
 
-    if (confirmations.length === 0) {
-      toast.warning('Please assign at least one file to a KPI before applying.');
-      return;
-    }
+  const toggleRememberCorrection = (rowId) => {
+    setFormItems(prev =>
+      prev.map(it =>
+        it.rowId === rowId && it.bulkMeta
+          ? {
+              ...it,
+              bulkMeta: {
+                ...it.bulkMeta,
+                rememberCorrection: !it.bulkMeta.rememberCorrection,
+                justCompleted: false
+              }
+            }
+          : it
+      )
+    );
+  };
 
-    try {
-      setBulkConfirming(true);
-      const res = await api.post('/evidence/bulk-confirm', {
-        stagingId: bulkPreview.stagingId,
-        periodId: bulkPreview.periodId,
-        confirmations
-      });
+  const addFormRow = () => {
+    setFormItems(prev => [...prev, createEmptyItem()]);
+  };
 
-      if (res.data.success) {
-        toast.success(res.data.message);
-        const rows = res.data.data?.confirmedRows || [];
-        setFormItems(prev => mergeConfirmedBulkRowsIntoItems(prev, rows));
-        setBulkPreview(null);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save confirmed bulk evidence');
-    } finally {
-      setBulkConfirming(false);
+  const removeFormRow = (rowId) => {
+    setFormItems(prev => {
+      const filtered = prev.filter(it => it.rowId !== rowId);
+      return filtered.length > 0 ? filtered : [createEmptyItem()];
+    });
+  };
+
+  const handleRowFileSelect = (rowId, fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+    setFormItems(prev =>
+      prev.map(it => {
+        if (it.rowId !== rowId) return it;
+        const existingPending = it.pendingFiles || [];
+        const existingNames = it.evidenceFiles || [];
+        return {
+          ...it,
+          pendingFiles: [...existingPending, ...files],
+          evidenceFiles: [...new Set([...existingNames, ...files.map(f => f.name)])]
+        };
+      })
+    );
+    if (rowFileInputRefs.current[rowId]) {
+      rowFileInputRefs.current[rowId].value = '';
     }
   };
 
-  // Unified Submit / Save Draft handler: automatically confirms any pending bulk upload rows + submits batch
+  const handleRemoveRowFile = (rowId, fileName) => {
+    setFormItems(prev =>
+      prev.map(it => {
+        if (it.rowId !== rowId) return it;
+        const isBulkOriginal = it.bulkMeta && it.bulkMeta.originalName === fileName;
+        return {
+          ...it,
+          evidenceFiles: (it.evidenceFiles || []).filter(n => n !== fileName),
+          pendingFiles: (it.pendingFiles || []).filter(f => f.name !== fileName),
+          bulkMeta: isBulkOriginal ? null : it.bulkMeta
+        };
+      })
+    );
+  };
+
+  const totalProcessingOcrCount = processingBatches.reduce((sum, b) => sum + b.files.length, 0);
+
+  // Unified Submit / Save Draft handler
   const handleCreateSubmission = async (e, asDraft = false) => {
     if (e && e.preventDefault) e.preventDefault();
     setFormErrors('');
@@ -518,74 +525,37 @@ const CreateSubmission = () => {
       return;
     }
 
-    if (bulkPreview && bulkPreview.allDone === false) {
-      setFormErrors('Background OCR is still finishing on uploaded documents. Please wait a moment.');
+    if (totalProcessingOcrCount > 0) {
+      setFormErrors(`Background OCR is still finishing on ${totalProcessingOcrCount} file(s). Please wait a moment.`);
       return;
     }
 
-    // Gather any pending mapped bulk rows
-    const pendingBulkConfirmations = bulkPreview
-      ? bulkPreview.files
-          .map(f => ({
-            originalName: f.originalName,
-            tempFileId: f.tempFileId,
-            mappings: f.mappings
-              .filter(m => m.metricId)
-              .map(m => ({
-                metricId: m.metricId,
-                metricName: m.metricName,
-                suggestedValue: m.suggestedValue,
-                mappingMethod: m.mappingMethod,
-                matchConfidence: m.matchConfidence,
-                matchReason: m.matchReason,
-                userModified: Boolean(m.userModified),
-                rememberCorrection: Boolean(m.rememberCorrection)
-              }))
-          }))
-          .filter(c => c.mappings.length > 0)
-      : [];
-
-    const hasPendingBulk = pendingBulkConfirmations.length > 0;
-
-    // Non-empty manual rows (ignore untouched blank default row if bulk items exist)
-    const activeManualItems = formItems.filter(
-      it => it.metricId || it.value !== '' || (it.evidenceFiles && it.evidenceFiles.length > 0)
-    );
+    // Filter out untouched blank manual cards if there are other cards
+    const activeItems = formItems.filter(it => !isBlankManualItem(it));
 
     if (!isSavingAsDraft) {
-      if (activeManualItems.length === 0 && !hasPendingBulk) {
-        setFormErrors('Please add at least one metric line item or map a bulk-uploaded document before submitting.');
+      if (activeItems.length === 0) {
+        setFormErrors('Please add at least one metric line item or bulk-upload evidence documents before submitting.');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
-      for (let i = 0; i < activeManualItems.length; i++) {
-        const it = activeManualItems[i];
+      for (let i = 0; i < formItems.length; i++) {
+        const it = formItems[i];
+        if (isBlankManualItem(it) && activeItems.length > 0) continue;
         if (!it.metricId) {
-          setFormErrors(`Manual metric row #${i + 1} is missing a selected metric.`);
+          setFormErrors(
+            `Metric Line #${i + 1}${it.bulkMeta ? ` (${it.bulkMeta.originalName})` : ''} is missing a selected Metric.`
+          );
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
         if (it.value === '' || isNaN(Number(it.value))) {
-          setFormErrors(`Manual metric row #${i + 1} has an invalid or missing numeric value.`);
+          setFormErrors(
+            `Metric Line #${i + 1}${it.bulkMeta ? ` (${it.bulkMeta.originalName})` : ''} has an invalid or missing numeric Actual Value.`
+          );
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
-        }
-      }
-
-      // Pre-validate bulk mapped rows BEFORE consuming stagingId so user can fix missing values seamlessly
-      for (const fileConf of pendingBulkConfirmations) {
-        for (const m of fileConf.mappings) {
-          // Check if manual form already supplies a numeric value for this same metricId
-          const manualHasValue = activeManualItems.some(
-            it => it.metricId === m.metricId && it.value !== '' && !isNaN(Number(it.value))
-          );
-          if (!manualHasValue && (m.suggestedValue === '' || isNaN(Number(m.suggestedValue)))) {
-            setFormErrors(
-              `Uploaded document "${fileConf.originalName}" is missing a numeric value for ${m.metricName || 'its mapped KPI'}. Please enter a value in the table below.`
-            );
-            return;
-          }
         }
       }
     }
@@ -593,26 +563,48 @@ const CreateSubmission = () => {
     try {
       setSubmitting(true);
 
-      let finalItems = [...formItems];
-
-      // 1. If bulk-uploaded documents are sitting in the below section, confirm & persist them to MongoDB GridFS first
-      if (bulkPreview && hasPendingBulk) {
-        const confirmRes = await api.post('/evidence/bulk-confirm', {
-          stagingId: bulkPreview.stagingId,
-          periodId: bulkPreview.periodId || effectivePeriodId,
-          confirmations: pendingBulkConfirmations.map(({ originalName, ...rest }) => rest)
-        });
-
-        if (confirmRes.data.success) {
-          const confirmedRows = confirmRes.data.data?.confirmedRows || [];
-          finalItems = mergeConfirmedBulkRowsIntoItems(finalItems, confirmedRows);
-          setFormItems(finalItems);
-          setBulkPreview(null);
+      // 1. Confirm & upload any staged bulk-uploaded files to MongoDB GridFS (grouped by stagingId -> tempFileId)
+      const byStaging = new Map();
+      for (const it of activeItems) {
+        if (it.bulkMeta && it.metricId && it.bulkMeta.stagingId) {
+          const { stagingId, periodId, tempFileId } = it.bulkMeta;
+          if (!byStaging.has(stagingId)) {
+            byStaging.set(stagingId, { periodId: periodId || effectivePeriodId, byFile: new Map() });
+          }
+          const stGroup = byStaging.get(stagingId);
+          if (!stGroup.byFile.has(tempFileId)) {
+            stGroup.byFile.set(tempFileId, []);
+          }
+          stGroup.byFile.get(tempFileId).push({
+            metricId: it.metricId,
+            suggestedValue: it.value,
+            mappingMethod: it.bulkMeta.mappingMethod,
+            matchConfidence: it.bulkMeta.matchConfidence,
+            matchReason: it.bulkMeta.matchReason,
+            userModified: Boolean(it.bulkMeta.userModified),
+            rememberCorrection: Boolean(it.bulkMeta.rememberCorrection)
+          });
         }
       }
 
-      // 2. Upload any manual row-attached documents to MongoDB GridFS
-      for (const it of finalItems) {
+      if (byStaging.size > 0) {
+        await Promise.all(
+          Array.from(byStaging.entries()).map(([stagingId, group]) => {
+            const confirmations = Array.from(group.byFile.entries()).map(([tempFileId, mappings]) => ({
+              tempFileId,
+              mappings
+            }));
+            return api.post('/evidence/bulk-confirm', {
+              stagingId,
+              periodId: group.periodId,
+              confirmations
+            });
+          })
+        );
+      }
+
+      // 2. Upload any manually attached row documents to MongoDB GridFS
+      for (const it of activeItems) {
         if (it.metricId && it.pendingFiles && it.pendingFiles.length > 0) {
           const fd = new FormData();
           fd.append('periodId', effectivePeriodId);
@@ -632,12 +624,23 @@ const CreateSubmission = () => {
         source: 'Manual Entry',
         description: formHeader.description,
         isDraft: isSavingAsDraft,
-        items: finalItems
+        items: activeItems
           .filter(it => it.metricId)
-          .map(({ pendingFiles, ...it }) => ({
-            ...it,
-            value: it.value !== '' ? Number(it.value) : 0
-          }))
+          .map(it => {
+            const fullMetric = metrics.find(m => String(m._id) === String(it.metricId));
+            return {
+              metricId: it.metricId,
+              categoryId:
+                it.categoryId ||
+                fullMetric?.categoryId?._id ||
+                fullMetric?.categoryId ||
+                '',
+              value: it.value !== '' ? Number(it.value) : 0,
+              unit: it.unit || fullMetric?.unit || '',
+              description: it.description || '',
+              evidenceFiles: it.evidenceFiles || []
+            };
+          })
       };
 
       let res;
@@ -664,15 +667,31 @@ const CreateSubmission = () => {
     }
   };
 
-  const showMatchInfoTooltip = (e, mapping) => {
+  const showMatchInfoTooltip = (e, bulkMeta) => {
     const rect = e.currentTarget.getBoundingClientRect();
     setMatchTooltip({
-      reason: mapping.matchReason || 'Matched automatically',
-      segment: mapping.segmentLabel || '',
+      reason: bulkMeta.matchReason || 'Matched automatically',
+      segment: bulkMeta.segmentLabel || '',
+      fileName: bulkMeta.originalName || '',
       x: rect.left + rect.width / 2,
       y: rect.top
     });
   };
+
+  const renderPipelinePill = (pipeline, usedOcr) =>
+    pipeline === 'excel_rows' ? (
+      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 leading-none">
+        Excel
+      </span>
+    ) : pipeline === 'scanned_ocr' || usedOcr ? (
+      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-200 leading-none">
+        OCR
+      </span>
+    ) : (
+      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800 border border-blue-200 leading-none">
+        PDF/Text
+      </span>
+    );
 
   if (loadingInitial) {
     return (
@@ -682,6 +701,9 @@ const CreateSubmission = () => {
       </div>
     );
   }
+
+  const nonBlankItemsCount = formItems.filter(it => !isBlankManualItem(it)).length;
+  const checkedItemsCount = formItems.filter(it => !isBlankManualItem(it) && it.reviewed).length;
 
   return (
     <div className="flex flex-col gap-6 pb-8">
@@ -702,14 +724,14 @@ const CreateSubmission = () => {
             </h1>
             <p className="text-xs text-[var(--text-muted)] mt-1">
               {editingSubmissionId
-                ? 'Modify header, line items, or bulk-upload additional documents before submitting for validation.'
-                : 'Enter batch details, add measured ESG metrics, or bulk-upload evidence documents below.'}
+                ? 'Modify batch details, bulk-upload evidence documents, or add manual metric items below.'
+                : 'Bulk-upload evidence documents to auto-populate metric cards or click Add Metric Item to enter KPIs manually.'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Upper Section: Create Submission Card (Same UI as Create Submission Popup) */}
+      {/* Single Unified Create Submission Card */}
       <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border)] bg-[var(--surface-container)] flex items-center justify-between">
           <div>
@@ -781,10 +803,33 @@ const CreateSubmission = () => {
             </div>
           </div>
 
-          {/* Line Items Section */}
+          {/* Unified Measured ESG Metrics Line Items Section (Manual + Bulk Upload Combined) */}
           <div className="mt-2 pt-4 border-t border-[var(--border)]">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h4 className="font-bold text-[var(--text-main)]">Measured ESG Metrics Line Items</h4>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="font-bold text-[var(--text-main)]">Measured ESG Metrics Line Items</h4>
+                {lastBulkSummary && (
+                  <>
+                    {lastBulkSummary.llmUsed ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200 inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" /> AI ({lastBulkSummary.llmProvider})
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        Local Parser ({lastBulkSummary.candidateKpisCount} KPIs)
+                      </span>
+                    )}
+                    {lastBulkSummary.pipelineSummary?.timingsMs?.total !== undefined && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[var(--surface-container)] text-[var(--text-muted)] border border-[var(--border)]">
+                        {lastBulkSummary.pipelineSummary.timingsMs.total >= 1000
+                          ? `${(lastBulkSummary.pipelineSummary.timingsMs.total / 1000).toFixed(2)}s`
+                          : `${lastBulkSummary.pipelineSummary.timingsMs.total}ms`}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 {/* AI / LLM Mapping Toggle */}
                 <button
@@ -818,7 +863,7 @@ const CreateSubmission = () => {
                   disabled={bulkUploading}
                   onClick={() => bulkUploadInputRef.current?.click()}
                   className="px-2.5 py-1.5 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
-                  title="Upload multiple documents (PDF, Excel, Word, Images/OCR) to auto-map to KPIs in the section below"
+                  title="Upload multiple documents (PDF, Excel, Word, Images/OCR) to auto-populate metric cards below"
                 >
                   {bulkUploading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -839,578 +884,373 @@ const CreateSubmission = () => {
               </div>
             </div>
 
+            {/* 1. Completed / Ready Metric Cards Always on Top (Both Bulk-Mapped & Manual Cards) */}
             <div className="flex flex-col gap-3">
-              {formItems.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 rounded-xl border border-[var(--border)] bg-[var(--surface-container)] flex flex-col gap-2"
-                >
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)]">
-                    <span>Metric Line #{idx + 1}</span>
-                    {(formItems.length > 1 || item.metricId || item.value) && (
-                      <button
-                        type="button"
-                        onClick={() => removeFormRow(idx)}
-                        className="text-red-600 hover:text-red-700 p-0.5"
-                        title="Remove line item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+              {formItems.map((item, idx) => {
+                const bm = item.bulkMeta;
+                const isBlank = isBlankManualItem(item);
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    {/* Metric Selector */}
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                        Metric *
-                      </label>
-                      <select
-                        value={item.metricId}
-                        onChange={(e) => handleMetricSelect(idx, e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-xs"
-                      >
-                        <option value="">Select Metric...</option>
-                        {metrics.map((m) => (
-                          <option key={m._id} value={m._id}>
-                            [{m.categoryId?.name?.charAt(0) || 'E'}] {m.name} ({m.unit})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Numeric Value */}
-                    <div>
-                      <label className="flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                        <span className="whitespace-nowrap">Actual Value *</span>
-                        {item.valueSuggested && (
-                          <span className="text-[9px] font-bold text-purple-800 bg-purple-100 px-1.5 py-0.5 rounded border border-purple-300 leading-none">
-                            Auto
-                          </span>
+                return (
+                  <div
+                    key={item.rowId}
+                    className={`p-3 rounded-xl border flex flex-col gap-2 transition-colors ${
+                      item.reviewed
+                        ? 'border-[var(--border)] bg-[var(--surface-container)]/50 opacity-80 hover:opacity-100'
+                        : bm?.justCompleted
+                          ? 'border-emerald-300 bg-emerald-50/40'
+                          : 'border-[var(--border)] bg-[var(--surface-container)]'
+                    }`}
+                  >
+                    {/* Card Top Bar: Checkbox + Line # + Source/Match Tag + Hover `ⓘ` + Remember + Delete */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        {!isBlank && (
+                          <input
+                            type="checkbox"
+                            checked={Boolean(item.reviewed)}
+                            onChange={() => toggleItemReviewed(item.rowId)}
+                            title={item.reviewed ? 'Marked as checked' : 'Mark item as checked'}
+                            className="w-3.5 h-3.5 rounded border-[var(--border)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
+                          />
                         )}
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={item.value}
-                        onChange={(e) => {
-                          handleItemChange(idx, 'value', e.target.value);
-                          if (item.valueSuggested) handleItemChange(idx, 'valueSuggested', false);
-                        }}
-                        placeholder="0.00"
-                        className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-main)] ${
-                          item.valueSuggested
-                            ? 'bg-purple-50/40 border border-purple-300 focus:border-purple-500'
-                            : 'bg-[var(--surface)] border border-[var(--border)] focus:border-[var(--primary)]'
-                        } focus:outline-none`}
-                      />
-                    </div>
-
-                    {/* Unit */}
-                    <div>
-                      <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                        Unit
-                      </label>
-                      <input
-                        type="text"
-                        value={item.unit}
-                        readOnly
-                        className="w-full px-2.5 py-1.5 bg-[var(--surface-high)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-muted)] cursor-not-allowed"
-                      />
-                    </div>
-
-                    {/* Description */}
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                        Line Item Notes
-                      </label>
-                      <input
-                        type="text"
-                        value={item.description}
-                        onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                        placeholder="Facility location, billing meter reference..."
-                        className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-xs"
-                      />
-                    </div>
-
-                    {/* Attach Evidence */}
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
-                        Attach Evidence (Documents)
-                      </label>
-                      <div className="flex flex-col gap-1.5">
-                        <input
-                          ref={(el) => {
-                            rowFileInputRefs.current[idx] = el;
-                          }}
-                          type="file"
-                          multiple
-                          accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
-                          className="hidden"
-                          onChange={(e) => handleRowFileSelect(idx, e.target.files)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => rowFileInputRefs.current[idx]?.click()}
-                          className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-lg text-xs font-medium text-[var(--text-main)] flex items-center justify-center gap-1.5 transition-colors"
+                        <span
+                          className={`font-semibold ${
+                            item.reviewed ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-muted)]'
+                          }`}
                         >
-                          <Paperclip className="w-3.5 h-3.5 text-[var(--primary)]" />
-                          <span>
-                            {(item.evidenceFiles || []).length > 0
-                              ? `Attach More (${item.evidenceFiles.length} attached)`
-                              : 'Choose Document(s)...'}
-                          </span>
-                        </button>
+                          Metric Line #{idx + 1}
+                        </span>
 
-                        {(item.evidenceFiles || []).length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {item.evidenceFiles.map((fname, fi) => (
+                        {bm ? (
+                          <>
+                            {renderPipelinePill(bm.pipeline, bm.usedOcr)}
+
+                            {bm.justCompleted && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white uppercase leading-none">
+                                New
+                              </span>
+                            )}
+
+                            {/* Clean Match Tag + Hover Info Icon ONLY */}
+                            <div className="inline-flex items-center gap-1">
                               <span
-                                key={fi}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium max-w-full"
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border leading-none ${
+                                  bm.mappingMethod === 'auto_llm' && !bm.userModified
+                                    ? 'bg-purple-100 text-purple-800 border-purple-200'
+                                    : bm.mappingMethod === 'auto_learned' && !bm.userModified
+                                      ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                                      : bm.matchConfidence === 'high'
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                        : bm.matchConfidence === 'medium'
+                                          ? 'bg-sky-100 text-sky-800 border-sky-200'
+                                          : 'bg-amber-100 text-amber-800 border-amber-200'
+                                }`}
                               >
-                                <FileText className="w-3 h-3 shrink-0" />
-                                <span className="truncate max-w-[140px]">{fname}</span>
+                                {bm.userModified
+                                  ? item.metricId
+                                    ? 'Manual'
+                                    : 'Unmapped'
+                                  : bm.mappingMethod === 'auto_llm'
+                                    ? 'AI'
+                                    : bm.mappingMethod === 'auto_learned'
+                                      ? 'Learned'
+                                      : bm.matchConfidence}
+                              </span>
+
+                              {(bm.matchReason || bm.segmentLabel) && (
                                 <button
                                   type="button"
-                                  onClick={() => handleRemoveRowFile(idx, fname)}
-                                  className="text-emerald-700 hover:text-red-600"
-                                  title="Remove file"
+                                  onMouseEnter={(e) => showMatchInfoTooltip(e, bm)}
+                                  onMouseLeave={() => setMatchTooltip(null)}
+                                  onFocus={(e) => showMatchInfoTooltip(e, bm)}
+                                  onBlur={() => setMatchTooltip(null)}
+                                  className="text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors p-0.5 rounded cursor-help"
+                                  aria-label="View mapping reason"
                                 >
-                                  <X className="w-3 h-3" />
+                                  <Info className="w-3.5 h-3.5" />
                                 </button>
-                              </span>
-                            ))}
-                          </div>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          !isBlank && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)] leading-none">
+                              Manual Entry
+                            </span>
+                          )
+                        )}
+                      </div>
+
+                      {/* Right Actions: Remember Correction Toggle + Remove Line Item */}
+                      <div className="flex items-center gap-1.5">
+                        {bm && item.metricId && bm.mappingMethod !== 'auto_learned' && (
+                          <button
+                            type="button"
+                            onClick={() => toggleRememberCorrection(item.rowId)}
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                              bm.rememberCorrection
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-[var(--surface)] text-[var(--text-main)] border-[var(--border)] hover:border-indigo-400 hover:text-indigo-700'
+                            }`}
+                            title="Remember this KPI mapping for future uploads"
+                          >
+                            {bm.rememberCorrection ? (
+                              <>
+                                <Check className="w-3 h-3" />
+                                <span>Remembered</span>
+                              </>
+                            ) : (
+                              <span>Remember</span>
+                            )}
+                          </button>
+                        )}
+
+                        {(formItems.length > 1 || !isBlank) && (
+                          <button
+                            type="button"
+                            onClick={() => removeFormRow(item.rowId)}
+                            className="text-red-600 hover:text-red-700 p-0.5 rounded hover:bg-red-50 transition-colors"
+                            title="Remove metric line item"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
                       </div>
                     </div>
+
+                    {/* Card Fields Grid (Identical consistent layout for manual & bulk-uploaded items) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      {/* Metric Selector */}
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                          Metric *
+                        </label>
+                        <select
+                          value={item.metricId}
+                          onChange={(e) => handleMetricSelect(item.rowId, e.target.value)}
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
+                            bm && !item.metricId
+                              ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                              : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-main)]'
+                          }`}
+                        >
+                          <option value="">Select Metric...</option>
+                          {metrics.map((m) => (
+                            <option key={m._id} value={m._id}>
+                              {m.standardCode
+                                ? `[${m.standardCode}] `
+                                : `[${m.categoryId?.name?.charAt(0) || 'E'}] `}
+                              {m.name} ({m.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Numeric Value */}
+                      <div>
+                        <label className="flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                          <span className="whitespace-nowrap">Actual Value *</span>
+                          {item.valueSuggested && (
+                            <span className="text-[9px] font-bold text-purple-800 bg-purple-100 px-1.5 py-0.5 rounded border border-purple-300 leading-none">
+                              Auto
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={item.value}
+                          onChange={(e) => {
+                            handleItemChange(item.rowId, 'value', e.target.value);
+                            if (item.valueSuggested) handleItemChange(item.rowId, 'valueSuggested', false);
+                          }}
+                          placeholder="0.00"
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-main)] ${
+                            item.valueSuggested
+                              ? 'bg-purple-50/40 border border-purple-300 focus:border-purple-500'
+                              : 'bg-[var(--surface)] border border-[var(--border)] focus:border-[var(--primary)]'
+                          } focus:outline-none`}
+                        />
+                      </div>
+
+                      {/* Unit */}
+                      <div>
+                        <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                          Unit
+                        </label>
+                        <input
+                          type="text"
+                          value={item.unit}
+                          readOnly
+                          className="w-full px-2.5 py-1.5 bg-[var(--surface-high)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-muted)] cursor-not-allowed"
+                        />
+                      </div>
+
+                      {/* Line Item Notes */}
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                          Line Item Notes
+                        </label>
+                        <input
+                          type="text"
+                          value={item.description}
+                          onChange={(e) => handleItemChange(item.rowId, 'description', e.target.value)}
+                          placeholder="Facility location, billing meter reference..."
+                          className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-xs"
+                        />
+                      </div>
+
+                      {/* Attach Evidence (Shows bulk-uploaded file pill + lets user attach more) */}
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] text-[var(--text-muted)] font-medium mb-0.5">
+                          Attach Evidence (Documents)
+                        </label>
+                        <div className="flex flex-col gap-1.5">
+                          <input
+                            ref={(el) => {
+                              rowFileInputRefs.current[item.rowId] = el;
+                            }}
+                            type="file"
+                            multiple
+                            accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.png,.jpg,.jpeg"
+                            className="hidden"
+                            onChange={(e) => handleRowFileSelect(item.rowId, e.target.files)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => rowFileInputRefs.current[item.rowId]?.click()}
+                            className="w-full px-2.5 py-1.5 bg-[var(--surface)] border border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-lg text-xs font-medium text-[var(--text-main)] flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Paperclip className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            <span>
+                              {(item.evidenceFiles || []).length > 0
+                                ? `Attach More (${item.evidenceFiles.length} attached)`
+                                : 'Choose Document(s)...'}
+                            </span>
+                          </button>
+
+                          {(item.evidenceFiles || []).length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {item.evidenceFiles.map((fname, fi) => (
+                                <span
+                                  key={fi}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium max-w-full"
+                                  title={fname}
+                                >
+                                  <FileText className="w-3 h-3 shrink-0" />
+                                  <span className="truncate max-w-[180px]">{fname}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveRowFile(item.rowId, fname)}
+                                    className="text-emerald-700 hover:text-red-600"
+                                    title="Remove file"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* 2. Background Loading OCR Cards Always Grouped at Bottom */}
+              {totalProcessingOcrCount > 0 && (
+                <div className="mt-1 rounded-xl border border-sky-200 bg-sky-50/40 overflow-hidden">
+                  <div className="px-3 py-2 bg-sky-100/70 border-b border-sky-200 flex items-center gap-2 text-[11px] font-semibold text-sky-900">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
+                    <span>
+                      Processing OCR in background ({totalProcessingOcrCount} remaining) — completed cards move above automatically
+                    </span>
+                  </div>
+                  <div className="divide-y divide-sky-200/70">
+                    {processingBatches.flatMap(batch =>
+                      batch.files.map(pf => (
+                        <div
+                          key={`${batch.stagingId}_${pf.tempFileId}`}
+                          className="px-3 py-2.5 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
+                            <FileText className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                            <span className="font-semibold text-[var(--text-main)] truncate" title={pf.originalName}>
+                              {pf.originalName}
+                            </span>
+                            {renderPipelinePill(pf.pipeline, pf.usedOcr)}
+                          </div>
+                          <span className="text-[11px] text-sky-700 whitespace-nowrap">
+                            Extracting text & matching KPI...
+                          </span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
-              ))}
+              )}
             </div>
           </div>
 
-          {/* Form Action Footer */}
-          <div className="mt-3 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={() => navigate('/submissions')}
-              className="px-4 py-2 rounded-lg border border-[var(--border)] text-xs font-semibold hover:bg-[var(--surface-container)] text-[var(--text-muted)]"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={submitting || bulkPreview?.allDone === false}
-              onClick={(e) => handleCreateSubmission(e, true)}
-              className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] text-[var(--text-main)] text-xs font-semibold hover:bg-[var(--surface-high)] hover:border-[var(--text-muted)] transition-colors flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-              <span>{submitting ? 'Saving...' : editingSubmissionId ? 'Update Draft' : 'Save Draft'}</span>
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || bulkPreview?.allDone === false}
-              className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-            >
-              {submitting || bulkPreview?.allDone === false ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Send className="w-3.5 h-3.5" />
-              )}
+          {/* Unified Form Footer */}
+          <div className="mt-3 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span>
-                {submitting
-                  ? 'Uploading & Submitting...'
-                  : bulkPreview?.allDone === false
-                    ? 'Finishing OCR...'
-                    : 'Submit for Validation'}
+                <strong className="text-[var(--text-main)]">{nonBlankItemsCount}</strong> metric item{nonBlankItemsCount === 1 ? '' : 's'}
               </span>
-            </button>
+              {nonBlankItemsCount > 0 && (
+                <>
+                  <span>•</span>
+                  <span>
+                    <strong className="text-[var(--text-main)]">{checkedItemsCount}</strong>/{nonBlankItemsCount} checked
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate('/submissions')}
+                className="px-4 py-2 rounded-lg border border-[var(--border)] text-xs font-semibold hover:bg-[var(--surface-container)] text-[var(--text-muted)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submitting || totalProcessingOcrCount > 0}
+                onClick={(e) => handleCreateSubmission(e, true)}
+                className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface-container)] text-[var(--text-main)] text-xs font-semibold hover:bg-[var(--surface-high)] hover:border-[var(--text-muted)] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span>{submitting ? 'Saving...' : editingSubmissionId ? 'Update Draft' : 'Save Draft'}</span>
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || totalProcessingOcrCount > 0}
+                className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              >
+                {submitting || totalProcessingOcrCount > 0 ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {submitting
+                    ? 'Uploading & Submitting...'
+                    : totalProcessingOcrCount > 0
+                      ? `Finishing OCR (${totalProcessingOcrCount} left)...`
+                      : 'Submit for Validation'}
+                </span>
+              </button>
+            </div>
           </div>
         </form>
       </div>
 
-      {/* Below Section: Inline Bulk Uploaded Documents & KPI Mapping Table */}
-      {bulkPreview && (() => {
-        const readyFiles = bulkPreview.files
-          .filter(f => f.status !== 'processing')
-          .sort((a, b) => (a.completedSeq ?? 0) - (b.completedSeq ?? 0));
-        const processingFiles = bulkPreview.files.filter(f => f.status === 'processing');
-        const reviewedCount = readyFiles.filter(f => f.reviewed).length;
-
-        const renderPipelinePill = (fileObj) =>
-          fileObj.pipeline === 'excel_rows' ? (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-              Excel
-            </span>
-          ) : fileObj.pipeline === 'scanned_ocr' || fileObj.usedOcr ? (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
-              OCR
-            </span>
-          ) : (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-              PDF/Text
-            </span>
-          );
-
-        return (
-          <div
-            ref={bulkSectionRef}
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-xs overflow-hidden flex flex-col"
-          >
-            {/* Bulk Section Header */}
-            <div className="px-5 py-4 border-b border-[var(--border)] bg-[var(--surface-container)] flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-bold text-[var(--text-main)]">
-                    Uploaded Documents & KPI Mapping ({bulkPreview.files.length} file{bulkPreview.files.length > 1 ? 's' : ''})
-                  </h3>
-                  {bulkPreview.llmUsed ? (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200 inline-flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> AI ({bulkPreview.llmProvider})
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                      Local Parser ({bulkPreview.candidateKpisCount} Adopted KPIs)
-                    </span>
-                  )}
-                  {bulkPreview.pipelineSummary?.timingsMs?.total !== undefined && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]">
-                      {bulkPreview.pipelineSummary.timingsMs.total >= 1000
-                        ? `${(bulkPreview.pipelineSummary.timingsMs.total / 1000).toFixed(2)}s`
-                        : `${bulkPreview.pipelineSummary.timingsMs.total}ms`}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[var(--text-muted)] mt-1">
-                  Completed files appear on top and loading OCR files stay at the bottom. Review or adjust mappings below, then click <strong>Submit for Validation</strong> (or move them into the line items card above).
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={bulkConfirming || bulkPreview.allDone === false}
-                  onClick={handleApplyBulkToForm}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
-                  title="Move mapped documents into the Measured ESG Metrics Line Items list above"
-                >
-                  {bulkConfirming ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  )}
-                  <span>Apply to Line Items</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBulkPreview(null)}
-                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--surface-high)]"
-                  title="Clear bulk upload preview"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Slim Enterprise Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[var(--surface-container)] border-b border-[var(--border)] text-[11px] text-[var(--text-muted)] uppercase tracking-wider">
-                  <tr>
-                    <th className="py-2.5 pl-3 pr-1 font-semibold w-[36px] text-center" title="Mark file as checked">
-                      ✓
-                    </th>
-                    <th className="py-2.5 px-3 font-semibold w-[26%]">Document</th>
-                    <th className="py-2.5 px-3 font-semibold w-[30%]">Target KPI</th>
-                    <th className="py-2.5 px-3 font-semibold w-[17%]">Value</th>
-                    <th className="py-2.5 px-3 font-semibold w-[12%]">Match</th>
-                    <th className="py-2.5 px-3 font-semibold text-right w-[15%]">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {/* 1. Completed / Ready Files Always on Top */}
-                  {readyFiles.map((fileObj) => {
-                    const pipelinePill = renderPipelinePill(fileObj);
-                    return fileObj.mappings.map((m, mIdx) => (
-                      <tr
-                        key={m.rowKey}
-                        className={`transition-colors ${
-                          fileObj.reviewed
-                            ? 'bg-[var(--surface-container)]/40 opacity-75 hover:opacity-100'
-                            : fileObj.justCompleted
-                              ? 'bg-emerald-50/60 hover:bg-emerald-50'
-                              : 'hover:bg-[var(--surface-container)]/60'
-                        }`}
-                      >
-                        {/* Checked / Reviewed Column */}
-                        <td className="py-2 pl-3 pr-1 align-middle text-center">
-                          {mIdx === 0 && (
-                            <input
-                              type="checkbox"
-                              checked={Boolean(fileObj.reviewed)}
-                              onChange={() => togglePreviewFileReviewed(fileObj.tempFileId)}
-                              title={fileObj.reviewed ? 'Marked as checked' : 'Mark file as checked'}
-                              className="w-3.5 h-3.5 rounded border-[var(--border)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
-                            />
-                          )}
-                        </td>
-
-                        {/* Document Column (Map Another KPI removed per request) */}
-                        <td className="py-2 px-3 align-middle">
-                          {mIdx === 0 ? (
-                            <div className="flex flex-col gap-0.5 min-w-0">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <FileText className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-                                <span
-                                  className={`font-semibold truncate max-w-[190px] ${
-                                    fileObj.reviewed
-                                      ? 'text-[var(--text-muted)] line-through'
-                                      : 'text-[var(--text-main)]'
-                                  }`}
-                                  title={fileObj.originalName}
-                                >
-                                  {fileObj.originalName}
-                                </span>
-                                {fileObj.justCompleted && (
-                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white uppercase leading-none shrink-0">
-                                    New
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5 pl-5">
-                                {pipelinePill}
-                                <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                                  {Math.max(1, Math.round((fileObj.fileSize || 0) / 1024))} KB
-                                </span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="pl-5 text-[10px] text-[var(--text-muted)] flex items-center gap-1">
-                              <span>↳</span>
-                              <span className="truncate max-w-[180px]" title={m.segmentLabel || fileObj.originalName}>
-                                {m.segmentLabel || 'Extracted row'}
-                              </span>
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Target KPI Dropdown */}
-                        <td className="py-2 px-3 align-middle">
-                          <select
-                            value={m.metricId}
-                            onChange={(e) =>
-                              updatePreviewMapping(fileObj.tempFileId, m.rowKey, { metricId: e.target.value })
-                            }
-                            className={`w-full px-2 py-1.5 rounded-md border text-xs ${
-                              m.metricId
-                                ? 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-main)]'
-                                : 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
-                            }`}
-                          >
-                            <option value="">Select KPI...</option>
-                            {metrics.map(met => (
-                              <option key={met._id} value={met._id}>
-                                {met.standardCode ? `[${met.standardCode}] ` : ''}{met.name} ({met.unit})
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Suggested Value + Unit */}
-                        <td className="py-2 px-3 align-middle">
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              step="any"
-                              value={m.suggestedValue}
-                              onChange={(e) =>
-                                updatePreviewMapping(fileObj.tempFileId, m.rowKey, { suggestedValue: e.target.value })
-                              }
-                              placeholder="—"
-                              className="w-full min-w-[76px] px-2 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-md text-xs font-mono font-semibold text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                            />
-                            {m.unit && (
-                              <span
-                                className="text-[10px] font-mono text-[var(--text-muted)] whitespace-nowrap max-w-[60px] truncate"
-                                title={m.unit}
-                              >
-                                {m.unit}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Clean Match Column: Tag + Hover Info Icon ONLY */}
-                        <td className="py-2 px-3 align-middle whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border leading-none ${
-                                m.mappingMethod === 'auto_llm'
-                                  ? 'bg-purple-100 text-purple-800 border-purple-200'
-                                  : m.mappingMethod === 'auto_learned'
-                                    ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
-                                    : m.matchConfidence === 'high'
-                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                      : m.matchConfidence === 'medium'
-                                        ? 'bg-sky-100 text-sky-800 border-sky-200'
-                                        : 'bg-amber-100 text-amber-800 border-amber-200'
-                              }`}
-                            >
-                              {m.mappingMethod === 'auto_llm'
-                                ? 'AI'
-                                : m.mappingMethod === 'auto_learned'
-                                  ? 'Learned'
-                                  : m.userModified
-                                    ? 'Manual'
-                                    : m.matchConfidence}
-                            </span>
-
-                            {(m.matchReason || m.segmentLabel) && (
-                              <button
-                                type="button"
-                                onMouseEnter={(e) => showMatchInfoTooltip(e, m)}
-                                onMouseLeave={() => setMatchTooltip(null)}
-                                onFocus={(e) => showMatchInfoTooltip(e, m)}
-                                onBlur={() => setMatchTooltip(null)}
-                                className="text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors p-0.5 rounded cursor-help"
-                                aria-label="View mapping reason"
-                              >
-                                <Info className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Actions: Remember Toggle + Remove */}
-                        <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            {m.metricId && m.mappingMethod !== 'auto_learned' && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updatePreviewMapping(fileObj.tempFileId, m.rowKey, {
-                                    rememberCorrection: !m.rememberCorrection
-                                  })
-                                }
-                                className={`px-2 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors ${
-                                  m.rememberCorrection
-                                    ? 'bg-indigo-600 text-white border-indigo-600'
-                                    : 'bg-[var(--surface)] text-[var(--text-main)] border-[var(--border)] hover:border-indigo-400 hover:text-indigo-700'
-                                }`}
-                                title="Remember this correction for future uploads"
-                              >
-                                {m.rememberCorrection ? (
-                                  <>
-                                    <Check className="w-3 h-3" />
-                                    <span>Remembered</span>
-                                  </>
-                                ) : (
-                                  <span>Remember</span>
-                                )}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => removePreviewMappingRow(fileObj.tempFileId, m.rowKey)}
-                              className="p-1 rounded-md text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50 transition-colors"
-                              title="Remove row"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ));
-                  })}
-
-                  {/* 2. Loading / Background OCR Section Always Grouped at Bottom */}
-                  {processingFiles.length > 0 && (
-                    <>
-                      <tr className="bg-sky-50/80 border-t-2 border-sky-200">
-                        <td colSpan={6} className="py-1.5 px-3 text-[11px] font-semibold text-sky-900">
-                          <div className="flex items-center gap-2">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
-                            <span>
-                              Processing OCR in background ({processingFiles.length} remaining) — completed files move up automatically
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                      {processingFiles.map((fileObj) => (
-                        <tr key={fileObj.tempFileId} className="bg-sky-50/25">
-                          <td className="py-2 pl-3 pr-1 align-middle text-center">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 mx-auto" />
-                          </td>
-                          <td className="py-2 px-3 align-middle">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <FileText className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                              <span className="font-medium text-[var(--text-main)] truncate max-w-[190px]" title={fileObj.originalName}>
-                                {fileObj.originalName}
-                              </span>
-                              {renderPipelinePill(fileObj)}
-                            </div>
-                          </td>
-                          <td colSpan={4} className="py-2 px-3 align-middle text-[11px] text-sky-700">
-                            Extracting text via OCR & matching KPI...
-                          </td>
-                        </tr>
-                      ))}
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Bulk Section Bottom Action Bar */}
-            <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-container)] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]">
-                <span>
-                  <strong className="text-[var(--text-main)]">{readyFiles.length}</strong>/{bulkPreview.files.length} ready
-                </span>
-                <span>•</span>
-                <span>
-                  <strong className="text-[var(--text-main)]">{reviewedCount}</strong>/{readyFiles.length} checked
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={submitting || bulkPreview.allDone === false}
-                  onClick={(e) => handleCreateSubmission(e, true)}
-                  className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-main)] text-xs font-semibold hover:bg-[var(--surface-high)] transition-colors flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                  <span>{submitting ? 'Saving...' : editingSubmissionId ? 'Update Draft' : 'Save Draft'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || bulkPreview.allDone === false}
-                  onClick={(e) => handleCreateSubmission(e, false)}
-                  className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-                >
-                  {submitting || bulkPreview.allDone === false ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {submitting
-                      ? 'Uploading & Submitting...'
-                      : bulkPreview.allDone === false
-                        ? `Finishing OCR (${processingFiles.length} left)...`
-                        : 'Submit for Validation'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Fixed Hover Tooltip for Match Reason (never clipped by table overflow) */}
+      {/* Fixed Hover Tooltip for Match `ⓘ` Icon (never clipped by overflow) */}
       {matchTooltip && (
         <div
           style={{
@@ -1419,8 +1259,11 @@ const CreateSubmission = () => {
           }}
           className="fixed z-[100] -translate-x-1/2 -translate-y-full pointer-events-none max-w-xs px-3 py-2 rounded-lg bg-slate-900 text-white text-[11px] leading-snug shadow-xl border border-slate-700"
         >
-          {matchTooltip.segment && (
-            <div className="font-semibold text-sky-300 mb-0.5">{matchTooltip.segment}</div>
+          {matchTooltip.fileName && (
+            <div className="font-semibold text-emerald-300 truncate mb-0.5">
+              {matchTooltip.fileName}
+              {matchTooltip.segment ? ` · ${matchTooltip.segment}` : ''}
+            </div>
           )}
           <div>{matchTooltip.reason}</div>
         </div>
