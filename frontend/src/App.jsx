@@ -23,6 +23,7 @@ import EsgManagement from './pages/esg-management/EsgManagement';
 import Organizations from './pages/organizations/Organizations';
 import UserManagement from './pages/users/UserManagement';
 import Settings from './pages/settings/Settings';
+import ConsultantPortfolio from './pages/consultant/ConsultantPortfolio';
 
 function App() {
   return (
@@ -45,6 +46,14 @@ function App() {
           >
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
+            <Route
+              path="consultant"
+              element={
+                <ProtectedRoute allowedRoles={['platform_admin', 'consultant']}>
+                  <ConsultantPortfolio />
+                </ProtectedRoute>
+              }
+            />
             <Route path="submissions" element={<DataCollection />} />
             <Route path="submissions/new" element={<CreateSubmission />} />
             <Route path="submissions/bulk-upload" element={<BulkUpload />} />
@@ -58,7 +67,7 @@ function App() {
             <Route
               path="organizations"
               element={
-                <ProtectedRoute allowedRoles={['platform_admin', 'org_admin']}>
+                <ProtectedRoute allowedRoles={['platform_admin', 'org_admin', 'consultant']}>
                   <Organizations />
                 </ProtectedRoute>
               }
@@ -66,7 +75,7 @@ function App() {
             <Route
               path="users"
               element={
-                <ProtectedRoute allowedRoles={['platform_admin', 'org_admin']}>
+                <ProtectedRoute allowedRoles={['platform_admin', 'org_admin', 'consultant']}>
                   <UserManagement />
                 </ProtectedRoute>
               }

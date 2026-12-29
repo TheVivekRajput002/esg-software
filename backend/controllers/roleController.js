@@ -45,7 +45,10 @@ const createRole = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'A role with this identifier already exists' });
     }
 
-    const targetOrgId = req.role === 'platform_admin' ? (req.body.organizationId || null) : req.organizationId;
+    const targetOrgId =
+      req.role === 'platform_admin' || req.role === 'consultant'
+        ? (req.body.organizationId || req.organizationId || null)
+        : req.organizationId;
 
     const role = await Role.create({
       organizationId: targetOrgId,

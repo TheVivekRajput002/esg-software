@@ -91,7 +91,7 @@ const Settings = () => {
           <span>User Profile</span>
         </button>
 
-        {(role === 'platform_admin' || role === 'org_admin') && (
+        {(role === 'platform_admin' || role === 'org_admin' || role === 'consultant') && (
           <button
             onClick={() => setActiveTab('organization')}
             className={`px-3.5 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${

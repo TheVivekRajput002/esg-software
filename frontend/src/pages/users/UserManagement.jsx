@@ -128,7 +128,8 @@ const UserManagement = () => {
 
   const isPlatformAdmin = role === 'platform_admin';
   const isOrgAdmin = role === 'org_admin';
-  const canManageRolesAndPermissions = isPlatformAdmin || isOrgAdmin;
+  const isConsultant = role === 'consultant';
+  const canManageRolesAndPermissions = isPlatformAdmin || isOrgAdmin || isConsultant;
 
   const fetchData = async () => {
     try {

@@ -85,6 +85,22 @@ const seedData = async () => {
           { module: 'Validation', actions: ['read'] },
           { module: 'DataCollection', actions: ['read'] }
         ]
+      },
+      {
+        name: 'Consultant',
+        code: 'consultant',
+        description: 'ESG advisory consultant with cross-organization portfolio oversight and full organization management capabilities',
+        permissions: [
+          { module: 'ConsultantPortfolio', actions: ['read', 'write'] },
+          { module: 'Dashboard', actions: ['view'] },
+          { module: 'DataCollection', actions: ['read', 'write', 'submit', 'approve'] },
+          { module: 'Validation', actions: ['read', 'write'] },
+          { module: 'TargetManagement', actions: ['read', 'write'] },
+          { module: 'Reporting', actions: ['read', 'write'] },
+          { module: 'UserManagement', actions: ['read', 'write'] },
+          { module: 'Settings', actions: ['read', 'write'] }
+        ],
+        isSystemRole: true
       }
     ]);
 
@@ -157,6 +173,16 @@ const seedData = async () => {
         status: 'active',
         title: 'Lead Compliance Auditor',
         department: 'External Assurance Bureau'
+      },
+      {
+        organizationId: orgABC._id,
+        name: 'Priya Sharma',
+        email: 'consultant@esgadvisory.com',
+        passwordHash,
+        roleId: roleMap['consultant'],
+        status: 'active',
+        title: 'Principal ESG Consultant',
+        department: 'ESG Advisory Practice'
       }
     ]);
 

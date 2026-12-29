@@ -35,8 +35,8 @@ const DataCollection = () => {
   const [actionReason, setActionReason] = useState('');
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
 
-  const canApprove = role === 'platform_admin' || role === 'org_admin';
-  const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager';
+  const canApprove = role === 'platform_admin' || role === 'org_admin' || role === 'consultant';
+  const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager' || role === 'consultant';
   const canAudit = role === 'platform_admin' || role === 'auditor';
 
   // Load submissions list

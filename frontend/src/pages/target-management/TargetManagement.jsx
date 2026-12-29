@@ -49,7 +49,7 @@ const TargetManagement = () => {
   });
 
   const [formError, setFormError] = useState('');
-  const canManage = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager';
+  const canManage = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager' || role === 'consultant';
 
   const fetchTargets = async () => {
     try {

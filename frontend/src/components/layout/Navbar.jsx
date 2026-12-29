@@ -83,6 +83,8 @@ const Navbar = ({ onToggleSidebar }) => {
         return { label: 'ESG Manager', bg: 'bg-blue-100 text-blue-800 border-blue-200' };
       case 'auditor':
         return { label: 'Auditor', bg: 'bg-amber-100 text-amber-800 border-amber-200' };
+      case 'consultant':
+        return { label: 'Consultant', bg: 'bg-teal-100 text-teal-800 border-teal-200' };
       default:
         return { label: 'User', bg: 'bg-slate-100 text-slate-800 border-slate-200' };
     }

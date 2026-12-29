@@ -14,7 +14,8 @@ import {
   Settings,
   Lock,
   ChevronRight,
-  Sparkles
+  Sparkles,
+  Briefcase
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -23,7 +24,8 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   const isPlatformAdmin = role === 'platform_admin';
   const isOrgAdmin = role === 'org_admin';
-  const hasAdminAccess = isPlatformAdmin || isOrgAdmin;
+  const isConsultant = role === 'consultant';
+  const hasAdminAccess = isPlatformAdmin || isOrgAdmin || isConsultant;
 
   const navSectionClass = "px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]";
   
@@ -63,6 +65,12 @@ const Sidebar = ({ isOpen, onClose }) => {
         <nav className="flex flex-col px-3 py-3 gap-1">
           {/* Workspace */}
           <div className={navSectionClass}>Workspace</div>
+          {(isConsultant || isPlatformAdmin) && (
+            <NavLink to="/consultant" className={linkClass} onClick={onClose}>
+              <Briefcase className="w-4 h-4 shrink-0" />
+              <span className="flex-1">Consultant Portfolio</span>
+            </NavLink>
+          )}
           <NavLink to="/dashboard" className={linkClass} onClick={onClose}>
             <LayoutDashboard className="w-4 h-4 shrink-0" />
             <span className="flex-1">Dashboard</span>

@@ -100,7 +100,7 @@ const CreateSubmission = () => {
   const { role } = useAuth();
   const { toast } = useToast();
 
-  const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager';
+  const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager' || role === 'consultant';
 
   const getTodayIso = () => new Date().toISOString().split('T')[0];
 

@@ -16,8 +16,8 @@ router.use(enforceOrganization);
 
 router.get('/', listTargets);
 router.get('/:id', getTargetById);
-router.post('/', authorize('platform_admin', 'org_admin', 'esg_manager'), createTarget);
-router.patch('/:id', authorize('platform_admin', 'org_admin'), updateTarget);
-router.post('/:id/progress', authorize('platform_admin', 'org_admin', 'esg_manager'), recordTargetProgress);
+router.post('/', authorize('platform_admin', 'org_admin', 'esg_manager', 'consultant'), createTarget);
+router.patch('/:id', authorize('platform_admin', 'org_admin', 'consultant'), updateTarget);
+router.post('/:id/progress', authorize('platform_admin', 'org_admin', 'esg_manager', 'consultant'), recordTargetProgress);
 
 module.exports = router;

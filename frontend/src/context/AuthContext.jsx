@@ -63,7 +63,7 @@ export const AuthProvider = ({ children }) => {
         setCurrentOrg(userData.organization);
         localStorage.setItem('esg_current_org', JSON.stringify(userData.organization));
       }
-      return { success: true };
+      return { success: true, user: userData };
     }
     return { success: false, message: res.data.message };
   };

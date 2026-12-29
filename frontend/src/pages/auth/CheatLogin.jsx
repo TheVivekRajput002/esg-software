@@ -11,7 +11,8 @@ import {
   FileCheck2,
   Check,
   ArrowLeft,
-  Crown
+  Crown,
+  Briefcase
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -97,6 +98,25 @@ const CheatLogin = () => {
         'Configure global ESG categories & KPI metrics',
         'Inspect system-wide audit activity'
       ]
+    },
+    {
+      roleCode: 'consultant',
+      roleTitle: 'ESG Consultant',
+      name: 'Priya Sharma',
+      email: 'consultant@esgadvisory.com',
+      title: 'Principal ESG Consultant',
+      organization: 'Multi-Organization Advisory Portfolio',
+      badgeColor: 'bg-teal-100 text-teal-800 border-teal-300',
+      accentColor: 'hover:border-teal-500 hover:shadow-teal-500/10',
+      icon: Briefcase,
+      iconBg: 'bg-teal-100 text-teal-700',
+      description: 'Dedicated ESG advisor managing client organizations end-to-end with a centralized portfolio dashboard tracking progress and live updates.',
+      capabilities: [
+        'Portfolio overview of all organizations & progress',
+        'Track live submission, target & activity updates',
+        'Switch into and manage any client organization',
+        'Approve submissions, configure standards & export reports'
+      ]
     }
   ];
 
@@ -106,7 +126,7 @@ const CheatLogin = () => {
       setError('');
       const res = await login(roleEmail, 'password123');
       if (res.success) {
-        navigate('/dashboard');
+        navigate(roleCode === 'consultant' ? '/consultant' : '/dashboard');
       } else {
         setError(res.message || 'Auto-login failed');
       }

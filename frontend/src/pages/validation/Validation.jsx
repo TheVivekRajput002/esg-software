@@ -50,7 +50,7 @@ const Validation = () => {
   const [isFlagModalOpen, setIsFlagModalOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('');
 
-  const canValidate = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager';
+  const canValidate = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager' || role === 'consultant';
 
   const fetchQueue = async () => {
     try {

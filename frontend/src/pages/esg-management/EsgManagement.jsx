@@ -58,7 +58,7 @@ const EsgManagement = () => {
     standardCode: ''
   });
 
-  const canConfigure = role === 'platform_admin' || role === 'org_admin';
+  const canConfigure = role === 'platform_admin' || role === 'org_admin' || role === 'consultant';
 
   const fetchData = async () => {
     try {

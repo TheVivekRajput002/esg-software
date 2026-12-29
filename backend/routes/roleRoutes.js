@@ -12,8 +12,8 @@ const { authorize } = require('../middleware/roleMiddleware');
 router.use(protect);
 
 router.get('/', listRoles);
-router.post('/', authorize('platform_admin', 'org_admin'), createRole);
-router.patch('/:id', authorize('platform_admin', 'org_admin'), updateRole);
-router.delete('/:id', authorize('platform_admin', 'org_admin'), deleteRole);
+router.post('/', authorize('platform_admin', 'org_admin', 'consultant'), createRole);
+router.patch('/:id', authorize('platform_admin', 'org_admin', 'consultant'), updateRole);
+router.delete('/:id', authorize('platform_admin', 'org_admin', 'consultant'), deleteRole);
 
 module.exports = router;

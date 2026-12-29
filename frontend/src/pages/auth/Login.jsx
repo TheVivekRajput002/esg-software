@@ -26,7 +26,7 @@ const Login = () => {
     try {
       const res = await login(email, password);
       if (res.success) {
-        navigate('/dashboard');
+        navigate(res.user?.role === 'consultant' ? '/consultant' : '/dashboard');
       } else {
         setError(res.message || 'Invalid credentials');
       }

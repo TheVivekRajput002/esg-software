@@ -2,13 +2,13 @@ const enforceOrganization = (req, res, next) => {
   if (!req.body) req.body = {};
   if (!req.query) req.query = {};
 
-  // If user is Platform Admin, allow them to view all or specify an organization via header/query
-  if (req.role === 'platform_admin') {
+  // Platform Admin & Consultant can view all or switch active organization via header/query
+  if (req.role === 'platform_admin' || req.role === 'consultant') {
     const requestedOrgId = req.headers['x-organization-id'] || req.query?.organizationId || req.body?.organizationId;
     if (requestedOrgId && requestedOrgId !== 'all') {
       req.organizationId = requestedOrgId;
     } else {
-      req.organizationId = null; // null means platform-wide
+      req.organizationId = null; // null means cross-organization portfolio scope
     }
     return next();
   }

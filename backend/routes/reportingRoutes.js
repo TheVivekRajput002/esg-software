@@ -14,7 +14,7 @@ router.use(protect);
 router.use(enforceOrganization);
 
 router.get('/', listReports);
-router.post('/generate', authorize('platform_admin', 'org_admin', 'esg_manager'), generateReport);
+router.post('/generate', authorize('platform_admin', 'org_admin', 'esg_manager', 'consultant'), generateReport);
 router.get('/:id', getReportById);
 router.get('/:id/download', downloadReport);
 

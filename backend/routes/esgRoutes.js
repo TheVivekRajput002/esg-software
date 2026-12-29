@@ -21,10 +21,10 @@ router.post('/categories', authorize('platform_admin'), createCategory);
 
 router.get('/metrics', listMetrics);
 router.get('/metrics/:id', getMetricById);
-router.post('/metrics', authorize('platform_admin', 'org_admin'), createMetric);
-router.patch('/metrics/:id', authorize('platform_admin', 'org_admin'), updateMetric);
+router.post('/metrics', authorize('platform_admin', 'org_admin', 'consultant'), createMetric);
+router.patch('/metrics/:id', authorize('platform_admin', 'org_admin', 'consultant'), updateMetric);
 
 router.get('/standards', enforceOrganization, listStandards);
-router.post('/standards/apply', enforceOrganization, authorize('platform_admin', 'org_admin'), applyStandards);
+router.post('/standards/apply', enforceOrganization, authorize('platform_admin', 'org_admin', 'consultant'), applyStandards);
 
 module.exports = router;

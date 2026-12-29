@@ -26,7 +26,7 @@ router.patch('/:id', authorize('platform_admin', 'auditor'), updateAudit);
 
 router.get('/:id/findings', getAuditFindings);
 router.post('/:id/findings', authorize('platform_admin', 'auditor'), createAuditFinding);
-router.patch('/findings/:findingId', authorize('platform_admin', 'auditor', 'org_admin'), updateAuditFinding);
+router.patch('/findings/:findingId', authorize('platform_admin', 'auditor', 'org_admin', 'consultant'), updateAuditFinding);
 
 router.post('/correct-data', authorize('platform_admin', 'auditor'), correctDataByAuditor);
 

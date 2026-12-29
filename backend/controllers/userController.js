@@ -7,10 +7,12 @@ const { logAuditAction } = require('../utils/auditLogger');
 const listUsers = async (req, res, next) => {
   try {
     const query = {};
-    if (req.role !== 'platform_admin') {
+    if (req.role !== 'platform_admin' && req.role !== 'consultant') {
       query.organizationId = req.organizationId;
     } else if (req.query.organizationId && req.query.organizationId !== 'all') {
       query.organizationId = req.query.organizationId;
+    } else if (req.organizationId) {
+      query.organizationId = req.organizationId;
     }
 
     if (req.query.status && req.query.status !== 'all') {
@@ -61,7 +63,10 @@ const createUser = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid role' });
     }
 
-    const targetOrgId = req.role === 'platform_admin' ? organizationId : req.organizationId;
+    const targetOrgId =
+      req.role === 'platform_admin' || req.role === 'consultant'
+        ? (organizationId || req.organizationId)
+        : req.organizationId;
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
@@ -128,7 +133,7 @@ const updateUser = async (req, res, next) => {
     if (title !== undefined) user.title = title;
     if (department !== undefined) user.department = department;
 
-    if (roleCode && req.role === 'platform_admin') {
+    if (roleCode && (req.role === 'platform_admin' || req.role === 'consultant')) {
       const role = await Role.findOne({ code: roleCode });
       if (role) user.roleId = role._id;
     }
@@ -178,8 +183,12 @@ const updateUserPermissions = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    // Check organization boundary if not platform admin
-    if (req.role !== 'platform_admin' && user.organizationId?.toString() !== req.organizationId?.toString()) {
+    // Check organization boundary if not platform admin or consultant
+    if (
+      req.role !== 'platform_admin' &&
+      req.role !== 'consultant' &&
+      user.organizationId?.toString() !== req.organizationId?.toString()
+    ) {
       return res.status(403).json({
         success: false,
         message: 'Unauthorized to modify permissions for user outside your organization'

@@ -29,7 +29,7 @@ const updateSettings = async (req, res, next) => {
     const { scope = 'user', settings } = req.body;
 
     if (scope === 'organization') {
-      if (req.role !== 'platform_admin' && req.role !== 'org_admin') {
+      if (req.role !== 'platform_admin' && req.role !== 'org_admin' && req.role !== 'consultant') {
         return res.status(403).json({ success: false, message: 'Forbidden' });
       }
 

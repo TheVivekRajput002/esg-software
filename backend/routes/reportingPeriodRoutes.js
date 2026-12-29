@@ -7,6 +7,6 @@ const { authorize } = require('../middleware/roleMiddleware');
 router.use(protect);
 
 router.get('/', listReportingPeriods);
-router.post('/', authorize('platform_admin', 'org_admin'), createReportingPeriod);
+router.post('/', authorize('platform_admin', 'org_admin', 'consultant'), createReportingPeriod);
 
 module.exports = router;

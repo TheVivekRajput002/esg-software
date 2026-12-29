@@ -23,7 +23,7 @@ const BulkUpload = () => {
   const { role } = useAuth();
   const { toast } = useToast();
 
-  const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager';
+  const canSubmit = role === 'platform_admin' || role === 'org_admin' || role === 'esg_manager' || role === 'consultant';
 
   // Destination after confirming bulk upload (defaults to /submissions/new)
   const returnTo = location.state?.returnTo || '/submissions/new';
