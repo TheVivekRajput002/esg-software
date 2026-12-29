@@ -35,7 +35,17 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/cheat-login" element={<CheatLogin />} />
 
-          {/* Protected Application Routes */}
+          {/* Standalone Consultant Portal (outside Organization ESG layout) */}
+          <Route
+            path="/consultant"
+            element={
+              <ProtectedRoute allowedRoles={['platform_admin', 'consultant']}>
+                <ConsultantPortfolio />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Protected Organization Application Routes */}
           <Route
             path="/"
             element={
@@ -46,14 +56,6 @@ function App() {
           >
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
-            <Route
-              path="consultant"
-              element={
-                <ProtectedRoute allowedRoles={['platform_admin', 'consultant']}>
-                  <ConsultantPortfolio />
-                </ProtectedRoute>
-              }
-            />
             <Route path="submissions" element={<DataCollection />} />
             <Route path="submissions/new" element={<CreateSubmission />} />
             <Route path="submissions/bulk-upload" element={<BulkUpload />} />

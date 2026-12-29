@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   Briefcase,
   Building2,
@@ -9,7 +9,6 @@ import {
   Clock,
   AlertTriangle,
   Target,
-  FileText,
   FileSpreadsheet,
   Users,
   Sliders,
@@ -17,7 +16,10 @@ import {
   ArrowRight,
   Activity,
   Loader2,
-  Check
+  Check,
+  LogOut,
+  Zap,
+  Calendar
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -41,7 +43,7 @@ const formatRelativeTime = (isoDate) => {
 
 const ConsultantPortfolio = () => {
   const navigate = useNavigate();
-  const { organization: activeOrg, switchOrganization } = useAuth();
+  const { user, role, activePeriod, organization: activeOrg, switchOrganization, logout } = useAuth();
   const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -107,46 +109,99 @@ const ConsultantPortfolio = () => {
   const activeOrgId = activeOrg?.id || activeOrg?._id || '';
 
   return (
-    <div className="flex flex-col gap-6 pb-8">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[var(--border)]">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-center text-teal-700 shrink-0 mt-0.5">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--text-main)] flex flex-col">
+      {/* Standalone Consultant Portal Top Bar */}
+      <header className="sticky top-0 z-40 h-16 bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--border)] px-4 sm:px-8 flex items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-center text-teal-700 shrink-0">
             <Briefcase className="w-5 h-5" />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">
-              Consultant Portfolio
-            </h1>
-            <p className="text-xs text-[var(--text-muted)] mt-1">
-              Monitor ESG progress, submission pipelines, targets, and current updates across all client organizations.
-            </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold tracking-tight text-[var(--text-main)] truncate">
+                ESG Advisory Portal
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-200 hidden sm:inline">
+                {role === 'platform_admin' ? 'Platform Admin' : 'Consultant'}
+              </span>
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] truncate hidden sm:block">
+              Multi-Organization Client Portfolio & Oversight
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search organization or industry..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-[var(--surface)] border border-[var(--border)] rounded-lg text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--primary)]"
-            />
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--surface-container)] border border-[var(--border)] text-xs font-semibold text-[var(--text-main)]">
+            <Calendar className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <span>{activePeriod}</span>
           </div>
+
+          <Link
+            to="/cheat-login"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 text-xs font-bold hover:border-amber-500 transition-colors"
+            title="Switch Demo Role"
+          >
+            <Zap className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+            <span className="hidden sm:inline">Switch Role</span>
+          </Link>
+
+          <div className="hidden sm:flex flex-col text-right leading-tight px-2 border-l border-[var(--border)]">
+            <span className="text-xs font-bold text-[var(--text-main)]">{user?.name || 'Consultant'}</span>
+            <span className="text-[10px] text-[var(--text-muted)]">{user?.email || ''}</span>
+          </div>
+
           <button
             type="button"
-            disabled={refreshing}
-            onClick={() => fetchPortfolio(true)}
-            className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-container)] text-xs font-semibold text-[var(--text-main)] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
-            title="Refresh portfolio summary"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-xs font-semibold text-[var(--text-muted)] inline-flex items-center gap-1.5 transition-colors"
+            title="Sign Out"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Refresh</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
-      </div>
+      </header>
+
+      {/* Main Standalone Portal Content */}
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-8 py-7 flex-1 flex flex-col gap-6 pb-12">
+        {/* Top Page Title & Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[var(--border)]">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">
+              Client Organizations Overview
+            </h1>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              Review ESG progress, submission pipelines, targets, and latest updates — select any organization to enter and manage its workspace.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search organization or industry..."
+                className="w-full pl-9 pr-3 py-2 text-xs bg-[var(--surface)] border border-[var(--border)] rounded-lg text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--primary)]"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => fetchPortfolio(true)}
+              className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-container)] text-xs font-semibold text-[var(--text-main)] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              title="Refresh portfolio summary"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+          </div>
+        </div>
 
       {/* Portfolio KPI Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -424,6 +479,7 @@ const ConsultantPortfolio = () => {
           })}
         </div>
       )}
+      </main>
     </div>
   );
 };

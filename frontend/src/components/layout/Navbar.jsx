@@ -14,7 +14,8 @@ import {
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
-  Info
+  Info,
+  Briefcase
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -109,6 +110,18 @@ const Navbar = ({ onToggleSidebar }) => {
           <Calendar className="w-3.5 h-3.5 text-[var(--primary)]" />
           <span className="text-xs font-semibold">{activePeriod}</span>
         </div>
+
+        {/* Back to Standalone Consultant Portal (visible when Consultant is managing an org) */}
+        {(role === 'consultant' || role === 'platform_admin') && (
+          <Link
+            to="/consultant"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/15 text-teal-800 text-xs font-semibold transition-colors shadow-xs"
+            title="Return to standalone Consultant Portal"
+          >
+            <Briefcase className="w-3.5 h-3.5 text-teal-700" />
+            <span className="hidden sm:inline">Consultant Portal</span>
+          </Link>
+        )}
       </div>
 
       {/* Right controls */}

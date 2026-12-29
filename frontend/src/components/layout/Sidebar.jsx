@@ -65,12 +65,6 @@ const Sidebar = ({ isOpen, onClose }) => {
         <nav className="flex flex-col px-3 py-3 gap-1">
           {/* Workspace */}
           <div className={navSectionClass}>Workspace</div>
-          {(isConsultant || isPlatformAdmin) && (
-            <NavLink to="/consultant" className={linkClass} onClick={onClose}>
-              <Briefcase className="w-4 h-4 shrink-0" />
-              <span className="flex-1">Consultant Portfolio</span>
-            </NavLink>
-          )}
           <NavLink to="/dashboard" className={linkClass} onClick={onClose}>
             <LayoutDashboard className="w-4 h-4 shrink-0" />
             <span className="flex-1">Dashboard</span>
