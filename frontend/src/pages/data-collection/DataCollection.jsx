@@ -207,8 +207,11 @@ const DataCollection = () => {
     });
   };
 
-  const normalizePreviewFile = (f) => ({
+  const normalizePreviewFile = (f, opts = {}) => ({
     ...f,
+    completedSeq: f.status === 'processing' ? null : (opts.completedSeq ?? Date.now()),
+    justCompleted: Boolean(opts.justCompleted),
+    reviewed: false,
     mappings:
       f.status === 'processing'
         ? []
@@ -251,12 +254,17 @@ const DataCollection = () => {
           setBulkPreview(prev => {
             if (!prev || prev.stagingId !== live.stagingId) return prev;
             const liveById = new Map((live.files || []).map(f => [f.tempFileId, f]));
+            let nextSeq = prev.files.reduce(
+              (max, f) => (typeof f.completedSeq === 'number' && f.completedSeq > max ? f.completedSeq : max),
+              0
+            );
             const mergedFiles = prev.files.map(existingFile => {
               const updated = liveById.get(existingFile.tempFileId);
               if (!updated) return existingFile;
               // Only replace when transitioning from processing -> ready (preserve user edits on ready files)
               if (existingFile.status === 'processing' && updated.status !== 'processing') {
-                return normalizePreviewFile(updated);
+                nextSeq += 1;
+                return normalizePreviewFile(updated, { completedSeq: nextSeq, justCompleted: true });
               }
               return existingFile;
             });
@@ -302,10 +310,16 @@ const DataCollection = () => {
 
       if (res.data.success) {
         const data = res.data.data;
+        let readySeq = 0;
         setBulkPreview({
           ...data,
           allDone: data.allDone !== false,
-          files: (data.files || []).map(normalizePreviewFile)
+          files: (data.files || []).map(f =>
+            normalizePreviewFile(f, {
+              completedSeq: f.status === 'processing' ? null : ++readySeq,
+              justCompleted: false
+            })
+          )
         });
       }
     } catch (err) {
@@ -314,6 +328,20 @@ const DataCollection = () => {
       setBulkUploading(false);
       if (bulkUploadInputRef.current) bulkUploadInputRef.current.value = '';
     }
+  };
+
+  const togglePreviewFileReviewed = (tempFileId) => {
+    setBulkPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        files: prev.files.map(f =>
+          f.tempFileId === tempFileId
+            ? { ...f, reviewed: !f.reviewed, justCompleted: false }
+            : f
+        )
+      };
+    });
   };
 
   const updatePreviewMapping = (tempFileId, rowKey, updates) => {
@@ -325,6 +353,7 @@ const DataCollection = () => {
           if (f.tempFileId !== tempFileId) return f;
           return {
             ...f,
+            justCompleted: false,
             mappings: f.mappings.map(m => {
               if (m.rowKey !== rowKey) return m;
               const next = { ...m, ...updates };
@@ -1356,238 +1385,334 @@ const DataCollection = () => {
               </button>
             </div>
 
-            {/* Scrollable Body (shrink-0 on cards prevents flexbox vertical squishing!) */}
-            <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-              {bulkPreview.files.map((fileObj) => (
-                <div
-                  key={fileObj.tempFileId}
-                  className="shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xs overflow-hidden"
-                >
-                  {/* File Header */}
-                  <div className="px-4 py-3 bg-[var(--surface-container)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-[var(--primary)] shrink-0" />
-                      <span className="font-bold text-sm text-[var(--text-main)] break-all">
-                        {fileObj.originalName}
+            {/* Compact Enterprise Table Body */}
+            {(() => {
+              const readyFiles = bulkPreview.files
+                .filter(f => f.status !== 'processing')
+                .sort((a, b) => (a.completedSeq ?? 0) - (b.completedSeq ?? 0));
+              const processingFiles = bulkPreview.files.filter(f => f.status === 'processing');
+              const reviewedCount = readyFiles.filter(f => f.reviewed).length;
+
+              const renderPipelinePill = (fileObj) =>
+                fileObj.pipeline === 'excel_rows' ? (
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    Excel
+                  </span>
+                ) : fileObj.pipeline === 'scanned_ocr' || fileObj.usedOcr ? (
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                    OCR
+                  </span>
+                ) : (
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                    PDF/Text
+                  </span>
+                );
+
+              return (
+                <>
+                  <div className="overflow-auto flex-1">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[var(--surface-container)] border-b border-[var(--border)] text-[11px] text-[var(--text-muted)] uppercase tracking-wider">
+                        <tr>
+                          <th className="py-2.5 pl-3 pr-1 font-semibold w-[36px] text-center" title="Mark file as checked">
+                            ✓
+                          </th>
+                          <th className="py-2.5 px-3 font-semibold w-[23%]">Document</th>
+                          <th className="py-2.5 px-3 font-semibold w-[26%]">Target KPI</th>
+                          <th className="py-2.5 px-3 font-semibold w-[16%]">Value</th>
+                          <th className="py-2.5 px-3 font-semibold w-[19%]">Match & Source</th>
+                          <th className="py-2.5 px-3 font-semibold text-right w-[13%]">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border)]">
+                        {/* 1. Completed / Ready Files Always on Top (stable completion order) */}
+                        {readyFiles.map((fileObj) => {
+                          const pipelinePill = renderPipelinePill(fileObj);
+                          return fileObj.mappings.map((m, mIdx) => (
+                            <tr
+                              key={m.rowKey}
+                              className={`transition-colors ${
+                                fileObj.reviewed
+                                  ? 'bg-[var(--surface-container)]/40 opacity-75 hover:opacity-100'
+                                  : fileObj.justCompleted
+                                    ? 'bg-emerald-50/60 hover:bg-emerald-50'
+                                    : 'hover:bg-[var(--surface-container)]/60'
+                              }`}
+                            >
+                              {/* Checked / Reviewed Column */}
+                              <td className="py-2 pl-3 pr-1 align-middle text-center">
+                                {mIdx === 0 && (
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(fileObj.reviewed)}
+                                    onChange={() => togglePreviewFileReviewed(fileObj.tempFileId)}
+                                    title={fileObj.reviewed ? 'Marked as checked' : 'Mark file as checked'}
+                                    className="w-3.5 h-3.5 rounded border-[var(--border)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
+                                  />
+                                )}
+                              </td>
+
+                              {/* Document Column */}
+                              <td className="py-2 px-3 align-middle">
+                                {mIdx === 0 ? (
+                                  <div className="flex flex-col gap-0.5 min-w-0">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <FileText className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                                      <span
+                                        className={`font-semibold truncate max-w-[165px] ${
+                                          fileObj.reviewed
+                                            ? 'text-[var(--text-muted)] line-through'
+                                            : 'text-[var(--text-main)]'
+                                        }`}
+                                        title={fileObj.originalName}
+                                      >
+                                        {fileObj.originalName}
+                                      </span>
+                                      {fileObj.justCompleted && (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white uppercase leading-none shrink-0">
+                                          New
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 pl-5">
+                                      {pipelinePill}
+                                      <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                                        {Math.max(1, Math.round((fileObj.fileSize || 0) / 1024))} KB
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => addPreviewMappingRow(fileObj.tempFileId)}
+                                        className="text-[10px] font-semibold text-[var(--primary)] hover:underline inline-flex items-center gap-0.5 ml-1"
+                                        title="Map another KPI from this file"
+                                      >
+                                        <Plus className="w-2.5 h-2.5" />
+                                        <span>KPI</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="pl-5 text-[10px] text-[var(--text-muted)] flex items-center gap-1">
+                                    <span>↳</span>
+                                    <span className="truncate max-w-[160px]" title={fileObj.originalName}>
+                                      {m.segmentLabel || 'Additional KPI'}
+                                    </span>
+                                  </div>
+                                )}
+                              </td>
+
+                              {/* Target KPI Dropdown */}
+                              <td className="py-2 px-3 align-middle">
+                                <select
+                                  value={m.metricId}
+                                  onChange={(e) =>
+                                    updatePreviewMapping(fileObj.tempFileId, m.rowKey, { metricId: e.target.value })
+                                  }
+                                  className={`w-full px-2 py-1.5 rounded-md border text-xs ${
+                                    m.metricId
+                                      ? 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-main)]'
+                                      : 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                                  }`}
+                                >
+                                  <option value="">Select KPI...</option>
+                                  {metrics.map(met => (
+                                    <option key={met._id} value={met._id}>
+                                      {met.standardCode ? `[${met.standardCode}] ` : ''}{met.name} ({met.unit})
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+
+                              {/* Suggested Value + Unit */}
+                              <td className="py-2 px-3 align-middle">
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    value={m.suggestedValue}
+                                    onChange={(e) =>
+                                      updatePreviewMapping(fileObj.tempFileId, m.rowKey, { suggestedValue: e.target.value })
+                                    }
+                                    placeholder="—"
+                                    className="w-full min-w-[72px] px-2 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-md text-xs font-mono font-semibold text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                                  />
+                                  {m.unit && (
+                                    <span
+                                      className="text-[10px] font-mono text-[var(--text-muted)] whitespace-nowrap max-w-[60px] truncate"
+                                      title={m.unit}
+                                    >
+                                      {m.unit}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Confidence Badge + Reason */}
+                              <td className="py-2 px-3 align-middle">
+                                <div className="flex flex-col gap-0.5 min-w-0">
+                                  <div className="flex items-center gap-1">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border leading-none ${
+                                        m.mappingMethod === 'auto_llm'
+                                          ? 'bg-purple-100 text-purple-800 border-purple-200'
+                                          : m.mappingMethod === 'auto_learned'
+                                            ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                                            : m.matchConfidence === 'high'
+                                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                              : m.matchConfidence === 'medium'
+                                                ? 'bg-sky-100 text-sky-800 border-sky-200'
+                                                : 'bg-amber-100 text-amber-800 border-amber-200'
+                                      }`}
+                                    >
+                                      {m.mappingMethod === 'auto_llm'
+                                        ? 'AI'
+                                        : m.mappingMethod === 'auto_learned'
+                                          ? 'Learned'
+                                          : m.userModified
+                                            ? 'Manual'
+                                            : m.matchConfidence}
+                                    </span>
+                                    {m.segmentLabel && mIdx === 0 && (
+                                      <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[100px]" title={m.segmentLabel}>
+                                        {m.segmentLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span
+                                    className="text-[10px] text-[var(--text-muted)] truncate max-w-[200px]"
+                                    title={m.matchReason}
+                                  >
+                                    {m.matchReason}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* Actions: Remember Toggle + Remove */}
+                              <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
+                                <div className="inline-flex items-center justify-end gap-1">
+                                  {m.metricId && m.mappingMethod !== 'auto_learned' && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updatePreviewMapping(fileObj.tempFileId, m.rowKey, {
+                                          rememberCorrection: !m.rememberCorrection
+                                        })
+                                      }
+                                      className={`px-2 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                                        m.rememberCorrection
+                                          ? 'bg-indigo-600 text-white border-indigo-600'
+                                          : 'bg-[var(--surface)] text-[var(--text-main)] border-[var(--border)] hover:border-indigo-400 hover:text-indigo-700'
+                                      }`}
+                                      title="Remember this correction for future uploads"
+                                    >
+                                      {m.rememberCorrection ? (
+                                        <>
+                                          <Check className="w-3 h-3" />
+                                          <span>Remembered</span>
+                                        </>
+                                      ) : (
+                                        <span>Remember</span>
+                                      )}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => removePreviewMappingRow(fileObj.tempFileId, m.rowKey)}
+                                    className="p-1 rounded-md text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50 transition-colors"
+                                    title="Remove row"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ));
+                        })}
+
+                        {/* 2. Loading / Background OCR Section Always Grouped at Bottom */}
+                        {processingFiles.length > 0 && (
+                          <>
+                            <tr className="bg-sky-50/80 border-t-2 border-sky-200">
+                              <td colSpan={6} className="py-1.5 px-3 text-[11px] font-semibold text-sky-900">
+                                <div className="flex items-center gap-2">
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
+                                  <span>
+                                    Processing OCR in background ({processingFiles.length} remaining) — completed files move up automatically
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+                            {processingFiles.map((fileObj) => (
+                              <tr key={fileObj.tempFileId} className="bg-sky-50/25">
+                                <td className="py-2 pl-3 pr-1 align-middle text-center">
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 mx-auto" />
+                                </td>
+                                <td className="py-2 px-3 align-middle">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <FileText className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                    <span className="font-medium text-[var(--text-main)] truncate max-w-[170px]" title={fileObj.originalName}>
+                                      {fileObj.originalName}
+                                    </span>
+                                    {renderPipelinePill(fileObj)}
+                                  </div>
+                                </td>
+                                <td colSpan={4} className="py-2 px-3 align-middle text-[11px] text-sky-700">
+                                  Extracting text via OCR & matching KPI...
+                                </td>
+                              </tr>
+                            ))}
+                          </>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Footer */}
+                  <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-container)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]">
+                      <span>
+                        <strong className="text-[var(--text-main)]">{readyFiles.length}</strong>/{bulkPreview.files.length} ready
                       </span>
-                      <span className="text-[11px] text-[var(--text-muted)] font-mono">
-                        {Math.max(1, Math.round((fileObj.fileSize || 0) / 1024))} KB
+                      <span>•</span>
+                      <span>
+                        <strong className="text-[var(--text-main)]">{reviewedCount}</strong>/{readyFiles.length} checked
                       </span>
-                      {fileObj.pipeline === 'excel_rows' && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          Excel Row-Extractor
-                        </span>
-                      )}
-                      {fileObj.pipeline === 'digital_pdf' && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                          Digital PDF / Text
-                        </span>
-                      )}
-                      {(fileObj.pipeline === 'scanned_ocr' || fileObj.usedOcr) && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
-                          Scanned OCR
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]">
-                        {fileObj.mappings.filter(x => x.metricId).length} KPI{fileObj.mappings.filter(x => x.metricId).length === 1 ? '' : 's'} matched
+                      <span className="hidden sm:inline">•</span>
+                      <span className="hidden sm:inline">
+                        Nothing is saved to MongoDB until you click <strong>Confirm & Apply</strong>.
                       </span>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => addPreviewMappingRow(fileObj.tempFileId)}
-                      className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)] text-xs font-semibold text-[var(--primary)] inline-flex items-center gap-1 shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Map Another KPI</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBulkPreview(null)}
+                        className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--surface-high)]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkConfirming || bulkPreview.allDone === false}
+                        onClick={handleConfirmBulkReview}
+                        className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                      >
+                        {bulkConfirming || bulkPreview.allDone === false ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {bulkConfirming
+                            ? 'Saving to MongoDB...'
+                            : bulkPreview.allDone === false
+                              ? `Finishing OCR (${processingFiles.length} left)...`
+                              : 'Confirm & Apply to Submission'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
-
-                  {/* Mapping Rows (or live OCR progress indicator while background OCR completes) */}
-                  <div className="divide-y divide-[var(--border)]">
-                    {fileObj.status === 'processing' ? (
-                      <div className="p-4 flex items-center gap-3 bg-sky-50/40 text-sky-900">
-                        <Loader2 className="w-4 h-4 animate-spin text-sky-600 shrink-0" />
-                        <div>
-                          <div className="font-semibold text-xs">Running OCR & KPI matching in background...</div>
-                          <div className="text-[11px] text-sky-700">
-                            You can review the other files above while this scanned document finishes.
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                    fileObj.mappings.map((m) => (
-                      <div key={m.rowKey} className="p-3.5 sm:p-4 flex flex-col gap-2.5 bg-[var(--surface)]">
-                        {/* Row 1: KPI Selector + Suggested Value + Remove */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                          {/* KPI Dropdown */}
-                          <div className="md:col-span-7">
-                            <label className="block text-[11px] text-[var(--text-muted)] font-semibold mb-1">
-                              Target KPI
-                              {m.segmentLabel && (
-                                <span className="ml-1.5 font-normal text-[var(--primary)]">
-                                  ({m.segmentLabel})
-                                </span>
-                              )}
-                            </label>
-                            <select
-                              value={m.metricId}
-                              onChange={(e) =>
-                                updatePreviewMapping(fileObj.tempFileId, m.rowKey, { metricId: e.target.value })
-                              }
-                              className={`w-full px-3 py-2 rounded-lg border text-xs font-medium ${
-                                m.metricId
-                                  ? 'bg-[var(--surface-container)] border-[var(--border)] text-[var(--text-main)]'
-                                  : 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
-                              }`}
-                            >
-                              <option value="">Select KPI...</option>
-                              {metrics.map(met => (
-                                <option key={met._id} value={met._id}>
-                                  {met.standardCode ? `[${met.standardCode}] ` : ''}{met.name} ({met.unit})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          {/* Suggested Value + Unit Badge */}
-                          <div className="md:col-span-4">
-                            <label className="block text-[11px] text-[var(--text-muted)] font-semibold mb-1">
-                              Suggested Value
-                            </label>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                step="any"
-                                value={m.suggestedValue}
-                                onChange={(e) =>
-                                  updatePreviewMapping(fileObj.tempFileId, m.rowKey, { suggestedValue: e.target.value })
-                                }
-                                placeholder="Enter value..."
-                                className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs font-mono font-bold text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                              />
-                              {m.unit && (
-                                <span className="px-2.5 py-2 rounded-lg bg-[var(--surface-container)] border border-[var(--border)] text-[11px] font-mono font-semibold text-[var(--text-muted)] whitespace-nowrap shrink-0">
-                                  {m.unit}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Remove Row */}
-                          <div className="md:col-span-1 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => removePreviewMappingRow(fileObj.tempFileId, m.rowKey)}
-                              className="p-2 rounded-lg border border-transparent text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors"
-                              title="Remove mapping"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Row 2: Full Unwrapped Confidence Badge + Match Details + Remember Correction Button */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]/50 text-[11px]">
-                          <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border shrink-0 ${
-                                m.mappingMethod === 'auto_llm'
-                                  ? 'bg-purple-100 text-purple-800 border-purple-200'
-                                  : m.mappingMethod === 'auto_learned'
-                                    ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
-                                    : m.matchConfidence === 'high'
-                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                      : m.matchConfidence === 'medium'
-                                        ? 'bg-sky-100 text-sky-800 border-sky-200'
-                                        : 'bg-amber-100 text-amber-800 border-amber-200'
-                              }`}
-                            >
-                              {m.mappingMethod === 'auto_llm'
-                                ? 'AI Match'
-                                : m.mappingMethod === 'auto_learned'
-                                  ? 'Learned Rule'
-                                  : m.userModified
-                                    ? 'Manual'
-                                    : `${m.matchConfidence} Confidence`}
-                            </span>
-
-                            <span className="text-[var(--text-muted)] leading-relaxed break-words">
-                              {m.matchReason}
-                            </span>
-                          </div>
-
-                          {m.metricId && m.mappingMethod !== 'auto_learned' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updatePreviewMapping(fileObj.tempFileId, m.rowKey, {
-                                  rememberCorrection: !m.rememberCorrection
-                                })
-                              }
-                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
-                                m.rememberCorrection
-                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                                  : 'bg-[var(--surface-container)] text-[var(--text-main)] border-[var(--border)] hover:border-indigo-400 hover:text-indigo-700'
-                              }`}
-                              title="Save this file pattern so future uploads map to this KPI automatically"
-                            >
-                              {m.rememberCorrection ? (
-                                <>
-                                  <Check className="w-3 h-3" />
-                                  <span>Will Remember Correction</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Sparkles className="w-3 h-3 text-indigo-600" />
-                                  <span>Remember this correction</span>
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-container)] flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <span className="text-xs text-[var(--text-muted)]">
-                Nothing is saved to MongoDB until you click <strong>Confirm & Apply</strong>.
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setBulkPreview(null)}
-                  className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--surface-high)]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={bulkConfirming || bulkPreview.allDone === false}
-                  onClick={handleConfirmBulkReview}
-                  className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-                >
-                  {bulkConfirming || bulkPreview.allDone === false ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {bulkConfirming
-                      ? 'Saving to MongoDB...'
-                      : bulkPreview.allDone === false
-                        ? 'Finishing OCR...'
-                        : 'Confirm & Apply to Submission'}
-                  </span>
-                </button>
-              </div>
-            </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
