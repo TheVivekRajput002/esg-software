@@ -13,6 +13,7 @@ import CheatLogin from './pages/auth/CheatLogin';
 import Dashboard from './pages/dashboard/Dashboard';
 import DataCollection from './pages/data-collection/DataCollection';
 import CreateSubmission from './pages/data-collection/CreateSubmission';
+import BulkUpload from './pages/data-collection/BulkUpload';
 import Analytics from './pages/insights/EsgInsights';
 import TargetManagement from './pages/target-management/TargetManagement';
 import Validation from './pages/validation/Validation';
@@ -46,6 +47,7 @@ function App() {
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="submissions" element={<DataCollection />} />
             <Route path="submissions/new" element={<CreateSubmission />} />
+            <Route path="submissions/bulk-upload" element={<BulkUpload />} />
             <Route path="submissions/edit/:id" element={<CreateSubmission />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="targets" element={<TargetManagement />} />

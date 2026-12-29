@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  UploadCloud,
   Plus,
   Search,
   CheckCircle,
@@ -177,13 +178,22 @@ const DataCollection = () => {
         </div>
 
         {canSubmit && (
-          <button
-            onClick={() => navigate('/submissions/new')}
-            className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity flex items-center gap-2 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Submission</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => navigate('/submissions/bulk-upload')}
+              className="px-4 py-2 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-semibold transition-colors flex items-center gap-2"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Bulk Upload</span>
+            </button>
+            <button
+              onClick={() => navigate('/submissions/new')}
+              className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity flex items-center gap-2 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New Submission</span>
+            </button>
+          </div>
         )}
       </div>
 
