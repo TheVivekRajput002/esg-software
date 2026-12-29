@@ -10,7 +10,13 @@ const STOP_WORDS = new Set([
   'docx', 'png', 'jpg', 'jpeg', 'copy', 'final', 'v1', 'v2', 'standard',
   'annual', 'monthly', 'quarterly', 'summary', 'statement', 'bill', 'invoice',
   'defra', 'gri', 'sasb', 'secr', 'esg', 'based', 'within', 'organization',
-  'voluntary', 'mandatory', 'guidelines', '2019', '2006', '2016', '2018', '2020', '2021'
+  'voluntary', 'mandatory', 'guidelines', '2019', '2006', '2016', '2018', '2020', '2021',
+  // Generic file/form labels that should never cause cross-file learned-rule collisions
+  'scanned', 'scan', 'image', 'photo', 'img', 'metric', 'metrics', 'kpi', 'kpis',
+  'code', 'disclosure', 'reference', 'account', 'number', 'date', 'period',
+  'value', 'weight', 'volume', 'amount', 'unit', 'page', 'note', 'notes',
+  'memo', 'receipt', 'log', 'manifest', 'certificate', 'return', 'permit',
+  'ledger', 'register', 'export', 'review', 'audit', 'company', 'ltd', 'inc'
 ]);
 
 // Dedicated per-code keyword dictionary covering UK DEFRA (all 39 KPIs), GRI & SASB
@@ -151,7 +157,7 @@ const scoreSegment = ({ filename, segmentText, metrics, learnedRules = [] }) => 
   const fileTokens = tokenize(filename);
   const textTokensSet = new Set(hasContent ? tokenize(lowerText) : []);
 
-  // 0. Check organization's learned rules first (Item 8)
+  // 0. Check organization's learned rules first (Item 8 — strict precision to prevent cross-file leaks)
   if (Array.isArray(learnedRules) && learnedRules.length > 0) {
     let bestRuleMatch = null;
     let bestRuleScore = 0;
@@ -160,23 +166,36 @@ const scoreSegment = ({ filename, segmentText, metrics, learnedRules = [] }) => 
       const metric = metrics.find(m => String(m._id) === String(rule.metricId));
       if (!metric) continue;
 
-      let rScore = 0;
       const isExactFile =
         rule.sampleFilename &&
         rule.sampleFilename.toLowerCase().trim() === filename.toLowerCase().trim();
-      const fnMatches = (rule.filenameTokens || []).filter(t => fileTokens.includes(t)).length;
+
+      // Filter out any legacy generic stop-words stored in older rules
+      const ruleFnTokens = (rule.filenameTokens || []).filter(t => t && !STOP_WORDS.has(t));
+      const ruleCtTokens = (rule.contentKeywords || []).filter(t => t && !STOP_WORDS.has(t));
+
+      const fnMatches = ruleFnTokens.filter(t => fileTokens.includes(t)).length;
       const ctMatches = hasContent
-        ? (rule.contentKeywords || []).filter(t => textTokensSet.has(t)).length
+        ? ruleCtTokens.filter(t => textTokensSet.has(t)).length
         : 0;
 
-      rScore = (isExactFile ? 20 : 0) + fnMatches * 5 + ctMatches * 2.5;
+      const fnOverlapRatio = ruleFnTokens.length > 0 ? fnMatches / ruleFnTokens.length : 0;
+      const qualifies =
+        isExactFile ||
+        (fnMatches >= 2 && fnOverlapRatio >= 0.5) ||
+        (fnMatches >= 1 && ctMatches >= 3) ||
+        ctMatches >= 4;
+
+      if (!qualifies) continue;
+
+      const rScore = (isExactFile ? 25 : 0) + fnMatches * 6 + ctMatches * 2.5;
       if (rScore > bestRuleScore) {
         bestRuleScore = rScore;
         bestRuleMatch = { metric, rule, fnMatches, ctMatches };
       }
     }
 
-    if (bestRuleMatch && bestRuleScore >= 7.5) {
+    if (bestRuleMatch && bestRuleScore >= 12) {
       return [
         {
           metric: bestRuleMatch.metric,
