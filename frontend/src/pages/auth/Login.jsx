@@ -158,6 +158,18 @@ const Login = () => {
                 <span className="font-semibold text-[var(--text-main)]">Alex Wright</span>
                 <span className="text-[10px] text-purple-600 font-medium">Platform Admin</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('consultant@esgadvisory.com')}
+                className="col-span-2 p-2 rounded-lg border border-teal-500/30 bg-teal-500/5 hover:border-teal-500 text-left transition-colors flex items-center justify-between"
+              >
+                <div className="flex flex-col">
+                  <span className="font-semibold text-[var(--text-main)]">Priya Sharma</span>
+                  <span className="text-[10px] text-teal-700 font-medium">ESG Consultant · Multi-Org Portfolio</span>
+                </div>
+                <span className="text-[10px] font-mono text-teal-700/80">consultant@esgadvisory.com</span>
+              </button>
             </div>
             <p className="text-[10px] text-center text-[var(--text-muted)] mt-2">
               Default password for all demo accounts: <code className="font-mono font-semibold">password123</code>
