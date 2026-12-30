@@ -16,8 +16,8 @@ router.use(protect);
 router.get('/', listOrganizations);
 router.get('/consultant-summary', authorize('platform_admin', 'consultant'), getConsultantPortfolioSummary);
 router.get('/:id', getOrganizationById);
-router.post('/', authorize('platform_admin'), createOrganization);
+router.post('/', authorize('platform_admin', 'consultant'), createOrganization);
 router.patch('/:id', authorize('platform_admin', 'org_admin', 'consultant'), updateOrganization);
-router.delete('/:id', authorize('platform_admin'), archiveOrganization);
+router.delete('/:id', authorize('platform_admin', 'consultant'), archiveOrganization);
 
 module.exports = router;

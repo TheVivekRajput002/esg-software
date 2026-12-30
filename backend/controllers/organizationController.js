@@ -29,7 +29,9 @@ const listOrganizations = async (req, res, next) => {
 // @desc    Cross-organization portfolio summary (progress, metrics & current updates per org)
 const getConsultantPortfolioSummary = async (req, res, next) => {
   try {
-    const organizations = await Organization.find({ status: { $ne: 'archived' } }).sort({ name: 1 });
+    const includeArchived = req.query.includeArchived === 'true';
+    const filter = includeArchived ? {} : { status: { $ne: 'archived' } };
+    const organizations = await Organization.find(filter).sort({ name: 1 });
     const orgIds = organizations.map(o => o._id);
 
     const [
@@ -157,6 +159,9 @@ const getConsultantPortfolioSummary = async (req, res, next) => {
           code: org.code,
           industry: org.industry,
           country: org.country,
+          email: org.email || '',
+          contactNumber: org.contactNumber || '',
+          address: org.address || '',
           status: org.status,
           adoptedStandardsCount: adoptedStandards.length
         },
@@ -279,14 +284,45 @@ const updateOrganization = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Organization not found' });
     }
 
-    const allowed = ['name', 'industry', 'country', 'email', 'contactNumber', 'address', 'status'];
+    const previousValue = org.toObject();
+    const allowed = ['name', 'industry', 'country', 'email', 'contactNumber', 'address', 'status', 'code'];
     allowed.forEach(f => {
-      if (req.body[f] !== undefined) org[f] = req.body[f];
+      if (req.body[f] === undefined) return;
+      if (f === 'name') {
+        const trimmed = String(req.body[f]).trim();
+        if (!trimmed) {
+          throw Object.assign(new Error('Organization name cannot be empty'), { statusCode: 400 });
+        }
+        org[f] = trimmed;
+      } else if (f === 'code') {
+        org[f] = String(req.body[f]).trim().toUpperCase();
+      } else if (f === 'email') {
+        org[f] = String(req.body[f]).trim() || undefined;
+      } else {
+        org[f] = req.body[f];
+      }
     });
 
     await org.save();
+
+    await logAuditAction({
+      organizationId: org._id,
+      actorId: req.user._id,
+      resourceType: 'Organization',
+      resourceId: org._id,
+      action: previousValue.status !== org.status ? 'STATUS_CHANGE' : 'UPDATE',
+      previousValue,
+      newValue: org.toObject(),
+      reason: previousValue.status !== org.status
+        ? `Organization status changed from ${previousValue.status} to ${org.status}`
+        : `Organization ${org.name} details updated`
+    });
+
     res.json({ success: true, data: org });
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     next(error);
   }
 };

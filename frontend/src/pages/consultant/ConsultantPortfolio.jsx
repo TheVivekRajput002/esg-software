@@ -22,7 +22,15 @@ import {
   Calendar,
   ShieldAlert,
   ChevronRight,
-  FileText
+  FileText,
+  Plus,
+  Settings2,
+  Archive,
+  RotateCcw,
+  X,
+  Mail,
+  Phone,
+  MapPin
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -44,15 +52,42 @@ const formatRelativeTime = (isoDate) => {
   return new Date(isoDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+const EMPTY_ORG_FORM = {
+  name: '',
+  industry: 'Manufacturing & Services',
+  country: 'United States',
+  code: '',
+  email: '',
+  contactNumber: '',
+  address: '',
+  status: 'active'
+};
+
+const getStatusBadgeClasses = (status) => {
+  if (status === 'inactive') {
+    return 'bg-amber-100 text-amber-800 border-amber-200';
+  }
+  if (status === 'archived') {
+    return 'bg-slate-200 text-slate-700 border-slate-300';
+  }
+  return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+};
+
 const ConsultantPortfolio = () => {
   const navigate = useNavigate();
   const { user, role, activePeriod, organization: activeOrg, switchOrganization, logout } = useAuth();
-  const { toast } = useToast();
+  const { toast, confirm } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [selectedOrgId, setSelectedOrgId] = useState('');
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isManageOpen, setIsManageOpen] = useState(false);
+  const [savingOrg, setSavingOrg] = useState(false);
+  const [orgForm, setOrgForm] = useState(EMPTY_ORG_FORM);
+  const [managedOrg, setManagedOrg] = useState(null);
   const [totals, setTotals] = useState({
     totalOrganizations: 0,
     avgProgressPct: 0,
@@ -64,18 +99,22 @@ const ConsultantPortfolio = () => {
   });
   const [orgSummaries, setOrgSummaries] = useState([]);
 
-  const fetchPortfolio = async (isRefresh = false) => {
+  const fetchPortfolio = async (isRefresh = false, nextSelectedId = null, includeArchivedFlag = showArchived) => {
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
-      const res = await api.get('/organizations/consultant-summary');
+      const res = await api.get('/organizations/consultant-summary', {
+        params: includeArchivedFlag ? { includeArchived: 'true' } : undefined
+      });
       if (res.data.success) {
         const list = res.data.data.organizations || [];
         setTotals(res.data.data.totals || {});
         setOrgSummaries(list);
 
-        if (list.length > 0) {
+        if (nextSelectedId && list.some((item) => String(item.organization.id) === String(nextSelectedId))) {
+          setSelectedOrgId(String(nextSelectedId));
+        } else if (list.length > 0) {
           setSelectedOrgId((prev) => {
             if (prev && list.some((item) => String(item.organization.id) === String(prev))) {
               return prev;
@@ -86,6 +125,8 @@ const ConsultantPortfolio = () => {
             }
             return String(list[0].organization.id);
           });
+        } else {
+          setSelectedOrgId('');
         }
       }
     } catch (err) {
@@ -97,8 +138,149 @@ const ConsultantPortfolio = () => {
   };
 
   useEffect(() => {
-    fetchPortfolio();
-  }, []);
+    fetchPortfolio(false, null, showArchived);
+  }, [showArchived]);
+
+  const openCreateModal = () => {
+    setOrgForm({ ...EMPTY_ORG_FORM });
+    setIsCreateOpen(true);
+  };
+
+  const openManageModal = (org) => {
+    setManagedOrg(org);
+    setOrgForm({
+      name: org.name || '',
+      industry: org.industry || '',
+      country: org.country || '',
+      code: org.code || '',
+      email: org.email || '',
+      contactNumber: org.contactNumber || '',
+      address: org.address || '',
+      status: org.status || 'active'
+    });
+    setIsManageOpen(true);
+  };
+
+  const handleCreateOrg = async (e) => {
+    e.preventDefault();
+    if (!orgForm.name.trim()) {
+      toast.warning('Organization name is required');
+      return;
+    }
+
+    try {
+      setSavingOrg(true);
+      const res = await api.post('/organizations', {
+        name: orgForm.name.trim(),
+        industry: orgForm.industry.trim(),
+        country: orgForm.country.trim(),
+        code: orgForm.code.trim().toUpperCase() || undefined,
+        email: orgForm.email.trim() || undefined,
+        contactNumber: orgForm.contactNumber.trim() || undefined,
+        address: orgForm.address.trim() || undefined
+      });
+      if (res.data.success) {
+        const created = res.data.data;
+        toast.success(`Organization "${created.name}" created successfully`);
+        setIsCreateOpen(false);
+        setOrgForm({ ...EMPTY_ORG_FORM });
+        await fetchPortfolio(true, created._id, showArchived);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to create organization');
+    } finally {
+      setSavingOrg(false);
+    }
+  };
+
+  const handleUpdateOrg = async (e) => {
+    e.preventDefault();
+    if (!managedOrg) return;
+    if (!orgForm.name.trim()) {
+      toast.warning('Organization name is required');
+      return;
+    }
+
+    try {
+      setSavingOrg(true);
+      const orgId = managedOrg.id || managedOrg._id;
+      const res = await api.patch(`/organizations/${orgId}`, {
+        name: orgForm.name.trim(),
+        industry: orgForm.industry.trim(),
+        country: orgForm.country.trim(),
+        code: orgForm.code.trim().toUpperCase(),
+        email: orgForm.email.trim(),
+        contactNumber: orgForm.contactNumber.trim(),
+        address: orgForm.address.trim(),
+        status: orgForm.status
+      });
+      if (res.data.success) {
+        const updated = res.data.data;
+        toast.success(`Updated "${updated.name}"`);
+        if (String(activeOrg?.id || activeOrg?._id) === String(updated._id)) {
+          switchOrganization({
+            id: updated._id,
+            _id: updated._id,
+            name: updated.name,
+            code: updated.code,
+            industry: updated.industry
+          });
+        }
+        setIsManageOpen(false);
+        setManagedOrg(null);
+        await fetchPortfolio(true, updated._id, showArchived);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update organization');
+    } finally {
+      setSavingOrg(false);
+    }
+  };
+
+  const handleArchiveOrg = async (org) => {
+    const proceed = await confirm({
+      title: `Archive "${org.name}"?`,
+      message: 'This organization will be hidden from the active portfolio. Historical submissions, reports, and audit logs will be safely preserved.',
+      confirmText: 'Archive Organization',
+      cancelText: 'Cancel',
+      type: 'warning'
+    });
+    if (!proceed) return;
+
+    try {
+      setSavingOrg(true);
+      const orgId = org.id || org._id;
+      const res = await api.delete(`/organizations/${orgId}`);
+      if (res.data.success) {
+        toast.info(`"${org.name}" has been archived`);
+        setIsManageOpen(false);
+        setManagedOrg(null);
+        await fetchPortfolio(true, showArchived ? orgId : null, showArchived);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to archive organization');
+    } finally {
+      setSavingOrg(false);
+    }
+  };
+
+  const handleRestoreOrg = async (org) => {
+    try {
+      setSavingOrg(true);
+      const orgId = org.id || org._id;
+      const res = await api.patch(`/organizations/${orgId}`, { status: 'active' });
+      if (res.data.success) {
+        toast.success(`"${org.name}" restored to active`);
+        setIsManageOpen(false);
+        setManagedOrg(null);
+        await fetchPortfolio(true, orgId, showArchived);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to restore organization');
+    } finally {
+      setSavingOrg(false);
+    }
+  };
 
   const handleOpenWorkspace = (org, targetRoute = '/dashboard') => {
     switchOrganization({
@@ -211,19 +393,30 @@ const ConsultantPortfolio = () => {
         <aside className="w-full lg:w-[340px] xl:w-[380px] border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--surface)] flex flex-col shrink-0 max-h-[38vh] lg:max-h-none">
           {/* Directory Toolbar */}
           <div className="p-3 border-b border-[var(--border)] bg-[var(--surface-container)] flex flex-col gap-2 shrink-0">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] truncate">
                 Client Organizations ({filteredOrgs.length})
               </span>
-              <button
-                type="button"
-                disabled={refreshing}
-                onClick={() => fetchPortfolio(true)}
-                className="p-1 rounded hover:bg-[var(--surface-high)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors disabled:opacity-50"
-                title="Refresh organizations"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="px-2 py-1 rounded-md bg-[var(--primary)] text-white text-[11px] font-semibold hover:opacity-95 transition-opacity inline-flex items-center gap-1 shadow-xs"
+                  title="Create new client organization"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New Org</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={refreshing}
+                  onClick={() => fetchPortfolio(true)}
+                  className="p-1 rounded hover:bg-[var(--surface-high)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors disabled:opacity-50"
+                  title="Refresh organizations"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -235,6 +428,15 @@ const ConsultantPortfolio = () => {
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--surface)] border border-[var(--border)] rounded-md text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--primary)]"
               />
             </div>
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] cursor-pointer select-none w-fit">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+                className="rounded border-[var(--border)] accent-[var(--primary)]"
+              />
+              <span>Show archived organizations</span>
+            </label>
           </div>
 
           {/* Organization Rows */}
@@ -278,6 +480,16 @@ const ConsultantPortfolio = () => {
                             className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
                             title="Currently active workspace"
                           />
+                        )}
+                        {org.status === 'archived' && (
+                          <span className="px-1 py-0.2 rounded text-[9px] font-bold uppercase bg-slate-200 text-slate-600 shrink-0">
+                            Archived
+                          </span>
+                        )}
+                        {org.status === 'inactive' && (
+                          <span className="px-1 py-0.2 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-700 shrink-0">
+                            Inactive
+                          </span>
                         )}
                       </div>
                       <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
@@ -324,7 +536,15 @@ const ConsultantPortfolio = () => {
             <div className="h-full flex flex-col items-center justify-center text-center p-8 text-xs text-[var(--text-muted)]">
               <Building2 className="w-8 h-8 mb-2 opacity-40" />
               <p className="font-semibold text-[var(--text-main)]">Select an organization</p>
-              <p className="mt-1">Choose a client organization from the left column to view its progress and updates.</p>
+              <p className="mt-1 mb-4">Choose a client organization from the left column or create a new one.</p>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity inline-flex items-center gap-1.5 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Organization</span>
+              </button>
             </div>
           ) : (() => {
             const {
@@ -350,7 +570,7 @@ const ConsultantPortfolio = () => {
                       <span className="px-1.5 py-0.5 rounded bg-[var(--surface-container)] border border-[var(--border)] font-mono text-[10px] font-bold text-[var(--text-muted)]">
                         {org.code}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${getStatusBadgeClasses(org.status)}`}>
                         {org.status || 'active'}
                       </span>
                       {isActiveWs && (
@@ -362,16 +582,45 @@ const ConsultantPortfolio = () => {
                     <p className="text-xs text-[var(--text-muted)] mt-0.5">
                       {org.industry || 'General Enterprise'} · {org.country || 'Global'} · {org.adoptedStandardsCount} adopted standard{org.adoptedStandardsCount === 1 ? '' : 's'} · Last updated {formatRelativeTime(lastActivityAt)}
                     </p>
+                    {(org.email || org.contactNumber || org.address) && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)] mt-1">
+                        {org.email && (
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="w-3 h-3" /> {org.email}
+                          </span>
+                        )}
+                        {org.contactNumber && (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="w-3 h-3" /> {org.contactNumber}
+                          </span>
+                        )}
+                        {org.address && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3" /> {org.address}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenWorkspace(org, '/dashboard')}
-                    className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity inline-flex items-center justify-center gap-1.5 shadow-sm shrink-0"
-                  >
-                    <span>Open Organization Workspace</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openManageModal(org)}
+                      className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-container)] hover:border-[var(--primary)]/50 text-[var(--text-main)] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Settings2 className="w-3.5 h-3.5" />
+                      <span>Manage</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenWorkspace(org, '/dashboard')}
+                      className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 transition-opacity inline-flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <span>Open Organization Workspace</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Quick Module Navigation Strip for This Organization */}
@@ -590,6 +839,297 @@ const ConsultantPortfolio = () => {
           })()}
         </section>
       </div>
+
+      {/* Modal: Create Organization */}
+      {isCreateOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-main)]">Create Client Organization</h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">Provision a new isolated ESG tenant workspace.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(false)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrg} className="flex flex-col gap-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--text-main)]">Organization Legal Name *</label>
+                <input
+                  type="text"
+                  value={orgForm.name}
+                  onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
+                  placeholder="e.g. Apex CleanEnergy Corp."
+                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Industry Sector</label>
+                  <input
+                    type="text"
+                    value={orgForm.industry}
+                    onChange={(e) => setOrgForm({ ...orgForm, industry: e.target.value })}
+                    placeholder="e.g. Renewable Energy"
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Tenant Code</label>
+                  <input
+                    type="text"
+                    value={orgForm.code}
+                    onChange={(e) => setOrgForm({ ...orgForm, code: e.target.value.toUpperCase() })}
+                    placeholder="Auto-generated if blank"
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs font-mono uppercase text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Country</label>
+                  <input
+                    type="text"
+                    value={orgForm.country}
+                    onChange={(e) => setOrgForm({ ...orgForm, country: e.target.value })}
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Contact Number</label>
+                  <input
+                    type="text"
+                    value={orgForm.contactNumber}
+                    onChange={(e) => setOrgForm({ ...orgForm, contactNumber: e.target.value })}
+                    placeholder="+1 (555) 000-0000"
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--text-main)]">Compliance Email</label>
+                <input
+                  type="email"
+                  value={orgForm.email}
+                  onChange={(e) => setOrgForm({ ...orgForm, email: e.target.value })}
+                  placeholder="sustainability@company.com"
+                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--text-main)]">Address</label>
+                <input
+                  type="text"
+                  value={orgForm.address}
+                  onChange={(e) => setOrgForm({ ...orgForm, address: e.target.value })}
+                  placeholder="Street, city, postal code"
+                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                />
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[var(--border)] flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(false)}
+                  disabled={savingOrg}
+                  className="px-3.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-semibold hover:bg-[var(--surface-container)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingOrg}
+                  className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-60 inline-flex items-center gap-1.5"
+                >
+                  {savingOrg && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Create Organization</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Manage Organization */}
+      {isManageOpen && managedOrg && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center">
+                  <Settings2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-main)]">Manage Organization</h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">Update profile details, tenant status, or archive {managedOrg.name}.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsManageOpen(false);
+                  setManagedOrg(null);
+                }}
+                className="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateOrg} className="flex flex-col gap-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--text-main)]">Organization Legal Name *</label>
+                <input
+                  type="text"
+                  value={orgForm.name}
+                  onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
+                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Industry Sector</label>
+                  <input
+                    type="text"
+                    value={orgForm.industry}
+                    onChange={(e) => setOrgForm({ ...orgForm, industry: e.target.value })}
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Tenant Code</label>
+                  <input
+                    type="text"
+                    value={orgForm.code}
+                    onChange={(e) => setOrgForm({ ...orgForm, code: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs font-mono uppercase text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Country</label>
+                  <input
+                    type="text"
+                    value={orgForm.country}
+                    onChange={(e) => setOrgForm({ ...orgForm, country: e.target.value })}
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Contact Number</label>
+                  <input
+                    type="text"
+                    value={orgForm.contactNumber}
+                    onChange={(e) => setOrgForm({ ...orgForm, contactNumber: e.target.value })}
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Status</label>
+                  <select
+                    value={orgForm.status}
+                    onChange={(e) => setOrgForm({ ...orgForm, status: e.target.value })}
+                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                    {managedOrg.status === 'archived' && <option value="archived">Archived</option>}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--text-main)]">Compliance Email</label>
+                <input
+                  type="email"
+                  value={orgForm.email}
+                  onChange={(e) => setOrgForm({ ...orgForm, email: e.target.value })}
+                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--text-main)]">Address</label>
+                <input
+                  type="text"
+                  value={orgForm.address}
+                  onChange={(e) => setOrgForm({ ...orgForm, address: e.target.value })}
+                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
+                />
+              </div>
+
+              {/* Lifecycle Controls */}
+              <div className="mt-2 pt-3 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  {managedOrg.status === 'archived' ? (
+                    <button
+                      type="button"
+                      disabled={savingOrg}
+                      onClick={() => handleRestoreOrg(managedOrg)}
+                      className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 inline-flex items-center gap-1.5 disabled:opacity-60"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Restore Organization</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={savingOrg}
+                      onClick={() => handleArchiveOrg(managedOrg)}
+                      className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 inline-flex items-center gap-1.5 disabled:opacity-60"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      <span>Archive Organization</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={savingOrg}
+                    onClick={() => {
+                      setIsManageOpen(false);
+                      setManagedOrg(null);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-semibold hover:bg-[var(--surface-container)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingOrg}
+                    className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-60 inline-flex items-center gap-1.5"
+                  >
+                    {savingOrg && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Save Changes</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
