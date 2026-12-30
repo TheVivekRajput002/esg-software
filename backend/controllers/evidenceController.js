@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 const { Readable } = require('stream');
+const XLSX = require('xlsx');
+const mammoth = require('mammoth');
 const Evidence = require('../models/Evidence');
 const EvidenceMappingRule = require('../models/EvidenceMappingRule');
 const EsgMetric = require('../models/EsgMetric');
@@ -870,6 +872,111 @@ const bulkConfirmEvidence = async (req, res, next) => {
   }
 };
 
+const readGridFsToBuffer = (gridFsFileId) => {
+  return new Promise((resolve, reject) => {
+    const bucket = getBucket();
+    const chunks = [];
+    const stream = bucket.openDownloadStream(gridFsFileId);
+    stream.on('data', (chunk) => chunks.push(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+};
+
+const buildDocumentPreviewPayload = async (buffer, originalName = '', mimeType = '') => {
+  const lower = String(originalName).toLowerCase();
+
+  if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || mimeType.includes('spreadsheet') || mimeType.includes('excel')) {
+    const workbook = XLSX.read(buffer, { type: 'buffer' });
+    const sheets = workbook.SheetNames.slice(0, 12).map((sheetName) => {
+      const sheet = workbook.Sheets[sheetName];
+      const allRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      const maxRows = 250;
+      const rows = allRows.slice(0, maxRows).map((r) =>
+        Array.isArray(r) ? r.slice(0, 40).map((cell) => (cell === null || cell === undefined ? '' : String(cell))) : []
+      );
+      return {
+        name: sheetName,
+        totalRows: allRows.length,
+        truncated: allRows.length > maxRows,
+        rows
+      };
+    });
+    return { type: 'spreadsheet', sheets };
+  }
+
+  if (lower.endsWith('.docx') || mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const result = await mammoth.extractRawText({ buffer });
+    return { type: 'text', content: result.value || '(Document contains no extractable text)' };
+  }
+
+  if (lower.endsWith('.csv') || lower.endsWith('.txt') || lower.endsWith('.json') || lower.endsWith('.xml') || lower.endsWith('.md') || mimeType.startsWith('text/')) {
+    return { type: 'text', content: buffer.toString('utf8') };
+  }
+
+  return {
+    type: 'unsupported',
+    message: 'Inline preview is not supported for this file format.'
+  };
+};
+
+// @route   GET /api/v1/evidence/:id/preview
+const previewEvidence = async (req, res, next) => {
+  try {
+    const ev = await Evidence.findById(req.params.id);
+    if (!ev) {
+      return res.status(404).json({ success: false, message: 'Evidence document not found' });
+    }
+
+    if (req.organizationId && String(ev.organizationId) !== String(req.organizationId)) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const buffer = await readGridFsToBuffer(ev.gridFsFileId);
+    const preview = await buildDocumentPreviewPayload(buffer, ev.originalName, ev.mimeType);
+
+    res.json({
+      success: true,
+      data: {
+        fileName: ev.originalName,
+        mimeType: ev.mimeType,
+        fileSize: ev.fileSize,
+        ...preview
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @route   POST /api/v1/evidence/preview-file
+// Stateless inline preview for locally attached (not-yet-uploaded) office documents (.xlsx, .xls, .docx)
+const previewUploadedFile = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file provided for preview' });
+    }
+
+    const preview = await buildDocumentPreviewPayload(
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype
+    );
+
+    res.json({
+      success: true,
+      data: {
+        fileName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        fileSize: req.file.size,
+        ...preview
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getEvidenceOverview,
   uploadKpiEvidence,
@@ -880,5 +987,7 @@ module.exports = {
   getLlmConfigStatus,
   mapEvidenceToKpi,
   downloadEvidence,
+  previewEvidence,
+  previewUploadedFile,
   deleteEvidence
 };

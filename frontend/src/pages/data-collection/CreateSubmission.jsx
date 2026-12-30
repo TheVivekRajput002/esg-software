@@ -10,11 +10,13 @@ import {
   Trash2,
   Send,
   Paperclip,
-  Loader2
+  Loader2,
+  Eye
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import FilePreviewModal from '../../components/common/FilePreviewModal';
 
 let rowCounter = 1;
 const nextRowId = () => `row_${Date.now()}_${rowCounter++}`;
@@ -121,6 +123,8 @@ const CreateSubmission = () => {
   const [formItems, setFormItems] = useState([createEmptyItem()]);
   const [formErrors, setFormErrors] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [uploadedEvidences, setUploadedEvidences] = useState([]);
+  const [previewTarget, setPreviewTarget] = useState(null);
 
   const rowFileInputRefs = useRef({});
   const consumedLocationStateRef = useRef(false);
@@ -159,11 +163,14 @@ const CreateSubmission = () => {
         };
         let initialItems = [createEmptyItem()];
 
+        let loadedEvidences = [];
+
         if (editingSubmissionId) {
           const subRes = await api.get(`/submissions/${editingSubmissionId}`);
           if (subRes.data.success) {
             const sub = subRes.data.data.submission;
             const items = subRes.data.data.items || [];
+            loadedEvidences = subRes.data.data.evidences || [];
             setCorrectionReason(sub.rejectionReason || '');
             const existingDate = sub.submittedAt || sub.createdAt;
             initialHeader = {
@@ -230,6 +237,27 @@ const CreateSubmission = () => {
 
         setFormHeader(initialHeader);
         setFormItems(initialItems);
+
+        // Also load period evidences so bulk-uploaded / already-vaulted attachments can be previewed inline
+        const periodToFetch = initialHeader.reportingPeriodId || defaultPeriodId;
+        if (periodToFetch) {
+          try {
+            const evRes = await api.get('/evidence', { params: { periodId: periodToFetch } });
+            if (evRes.data.success) {
+              const fromKpis = (evRes.data.data.kpis || []).flatMap(k => k.evidences || []);
+              const fromUnmapped = evRes.data.data.unmapped || [];
+              const combined = [...loadedEvidences, ...fromKpis, ...fromUnmapped];
+              const byId = new Map(combined.map(ev => [String(ev._id), ev]));
+              setUploadedEvidences(Array.from(byId.values()));
+            } else {
+              setUploadedEvidences(loadedEvidences);
+            }
+          } catch {
+            setUploadedEvidences(loadedEvidences);
+          }
+        } else {
+          setUploadedEvidences(loadedEvidences);
+        }
       } catch {
         toast.error('Failed to initialize submission form');
       } finally {
@@ -313,6 +341,47 @@ const CreateSubmission = () => {
         };
       })
     );
+  };
+
+  const handlePreviewRowFile = async (item, fileName) => {
+    // 1. Check locally selected pending File objects first
+    const localFile = (item.pendingFiles || []).find(f => f.name === fileName);
+    if (localFile) {
+      setPreviewTarget({ fileName, localFile });
+      return;
+    }
+
+    // 2. Match against already-uploaded Evidence Vault documents (e.g., from Bulk Upload or Draft)
+    const metricIdStr = String(item.metricId || '');
+    const findMatch = (list) =>
+      list.find(ev => ev.originalName === fileName && String(ev.metricId || '') === metricIdStr) ||
+      list.find(ev => ev.originalName === fileName);
+
+    let matchedEv = findMatch(uploadedEvidences);
+
+    // 3. On-demand refresh if not in local cache yet
+    if (!matchedEv) {
+      try {
+        const periodId = formHeader.reportingPeriodId || periods.find(p => p.isCurrent)?._id || periods[0]?._id;
+        const evRes = await api.get('/evidence', { params: periodId ? { periodId } : undefined });
+        if (evRes.data.success) {
+          const allEvs = [
+            ...(evRes.data.data.kpis || []).flatMap(k => k.evidences || []),
+            ...(evRes.data.data.unmapped || [])
+          ];
+          setUploadedEvidences(allEvs);
+          matchedEv = findMatch(allEvs);
+        }
+      } catch {
+        // Fall through to toast below
+      }
+    }
+
+    if (matchedEv) {
+      setPreviewTarget({ fileName, evidence: matchedEv });
+    } else {
+      toast.warning(`Unable to locate "${fileName}" for preview. Try re-attaching the file.`);
+    }
   };
 
   const handleCreateSubmission = async (e, asDraft = false) => {
@@ -690,19 +759,26 @@ const CreateSubmission = () => {
                         </button>
 
                         {(item.evidenceFiles || []).length > 0 && (
-                          <div className="flex flex-wrap gap-1">
+                          <div className="flex flex-wrap gap-1.5">
                             {item.evidenceFiles.map((fname, fi) => (
                               <span
                                 key={fi}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium max-w-full"
-                                title={fname}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 hover:border-emerald-400 text-[10px] font-medium max-w-full transition-colors"
                               >
-                                <FileText className="w-3 h-3 shrink-0" />
-                                <span className="truncate max-w-[180px]">{fname}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePreviewRowFile(item, fname)}
+                                  className="inline-flex items-center gap-1 min-w-0 hover:underline text-left"
+                                  title={`Preview ${fname}`}
+                                >
+                                  <FileText className="w-3 h-3 shrink-0" />
+                                  <span className="truncate max-w-[165px]">{fname}</span>
+                                  <Eye className="w-3 h-3 shrink-0 text-emerald-600" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveRowFile(item.rowId, fname)}
-                                  className="text-emerald-700 hover:text-red-600"
+                                  className="text-emerald-700 hover:text-red-600 pl-0.5 border-l border-emerald-200 ml-0.5"
                                   title="Remove file"
                                 >
                                   <X className="w-3 h-3" />
@@ -748,6 +824,11 @@ const CreateSubmission = () => {
           </div>
         </form>
       </div>
+      {/* In-App File Preview Modal (View without downloading) */}
+      <FilePreviewModal
+        target={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+      />
     </div>
   );
 };
