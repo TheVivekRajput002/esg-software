@@ -6,12 +6,12 @@ import {
   CheckCircle,
   FileText,
   X,
-  Trash2,
   Check,
   Loader2,
   Sparkles,
   Info,
-  ArrowRight
+  ArrowRight,
+  CheckCheck
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -92,7 +92,6 @@ const BulkUpload = () => {
     ...f,
     completedSeq: f.status === 'processing' ? null : (opts.completedSeq ?? Date.now()),
     justCompleted: Boolean(opts.justCompleted),
-    reviewed: false,
     mappings:
       f.status === 'processing'
         ? []
@@ -103,7 +102,8 @@ const BulkUpload = () => {
               suggestedValue:
                 m.suggestedValue !== null && m.suggestedValue !== undefined ? String(m.suggestedValue) : '',
               userModified: false,
-              rememberCorrection: false
+              rememberCorrection: false,
+              decision: 'pending' // 'pending' | 'approved' | 'rejected'
             }))
           : [
               {
@@ -118,7 +118,8 @@ const BulkUpload = () => {
                 matchReason: 'Unmapped — select a KPI from the dropdown',
                 segmentLabel: f.usedOcr ? 'OCR Document' : 'Document',
                 userModified: true,
-                rememberCorrection: false
+                rememberCorrection: false,
+                decision: 'pending'
               }
             ]
   });
@@ -218,15 +219,43 @@ const BulkUpload = () => {
     }
   };
 
-  const togglePreviewFileReviewed = (tempFileId) => {
+  const setRowDecision = (tempFileId, rowKey, nextDecision) => {
+    setBulkPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        files: prev.files.map(f => {
+          if (f.tempFileId !== tempFileId) return f;
+          return {
+            ...f,
+            justCompleted: false,
+            mappings: f.mappings.map(m => {
+              if (m.rowKey !== rowKey) return m;
+              // Toggle back to pending if clicking the already-active decision
+              const decision = m.decision === nextDecision ? 'pending' : nextDecision;
+              return { ...m, decision };
+            })
+          };
+        })
+      };
+    });
+  };
+
+  const approveAllReadyRows = () => {
     setBulkPreview(prev => {
       if (!prev) return prev;
       return {
         ...prev,
         files: prev.files.map(f =>
-          f.tempFileId === tempFileId
-            ? { ...f, reviewed: !f.reviewed, justCompleted: false }
-            : f
+          f.status === 'processing'
+            ? f
+            : {
+                ...f,
+                justCompleted: false,
+                mappings: f.mappings.map(m =>
+                  m.metricId && m.decision !== 'rejected' ? { ...m, decision: 'approved' } : m
+                )
+              }
         )
       };
     });
@@ -252,28 +281,13 @@ const BulkUpload = () => {
                 next.unit = full?.unit || '';
                 next.userModified = true;
                 next.matchConfidence = updates.metricId ? 'high' : 'unmapped';
+                if (next.decision === 'rejected') next.decision = 'pending';
               }
               return next;
             })
           };
         })
       };
-    });
-  };
-
-  const removePreviewMappingRow = (tempFileId, rowKey) => {
-    setBulkPreview(prev => {
-      if (!prev) return prev;
-      const remainingFiles = prev.files
-        .map(f =>
-          f.tempFileId === tempFileId
-            ? { ...f, mappings: f.mappings.filter(m => m.rowKey !== rowKey) }
-            : f
-        )
-        .filter(f => f.status === 'processing' || f.mappings.length > 0);
-
-      if (remainingFiles.length === 0) return null;
-      return { ...prev, files: remainingFiles };
     });
   };
 
@@ -289,7 +303,7 @@ const BulkUpload = () => {
       .map(f => ({
         tempFileId: f.tempFileId,
         mappings: f.mappings
-          .filter(m => m.metricId)
+          .filter(m => m.metricId && m.decision !== 'rejected')
           .map(m => ({
             metricId: m.metricId,
             suggestedValue: m.suggestedValue,
@@ -303,7 +317,7 @@ const BulkUpload = () => {
       .filter(c => c.mappings.length > 0);
 
     if (confirmations.length === 0) {
-      toast.warning('Please assign at least one document to a Target KPI before continuing.');
+      toast.warning('No approved or active mapped documents to continue. Approve or assign at least one KPI.');
       return;
     }
 
@@ -376,7 +390,9 @@ const BulkUpload = () => {
   const processingFiles = bulkPreview
     ? bulkPreview.files.filter(f => f.status === 'processing')
     : [];
-  const reviewedCount = readyFiles.filter(f => f.reviewed).length;
+  const allReadyMappings = readyFiles.flatMap(f => f.mappings || []);
+  const approvedCount = allReadyMappings.filter(m => m.decision === 'approved').length;
+  const rejectedCount = allReadyMappings.filter(m => m.decision === 'rejected').length;
 
   return (
     <div className="flex flex-col gap-6 pb-8">
@@ -534,14 +550,27 @@ const BulkUpload = () => {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setBulkPreview(null)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-high)] text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] inline-flex items-center gap-1 shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Clear</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {readyFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={approveAllReadyRows}
+                  className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 inline-flex items-center gap-1 transition-colors"
+                  title="Approve all mapped non-rejected rows"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>Approve All</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setBulkPreview(null)}
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-high)] text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] inline-flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            </div>
           </div>
 
           {/* Slim Business Table */}
@@ -549,53 +578,50 @@ const BulkUpload = () => {
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-[var(--surface-container)] border-b border-[var(--border)] text-[11px] text-[var(--text-muted)] uppercase tracking-wider">
                 <tr>
-                  <th className="py-2.5 pl-3 pr-1 font-semibold w-[36px] text-center" title="Mark file as checked">
-                    ✓
-                  </th>
-                  <th className="py-2.5 px-3 font-semibold w-[26%]">Document</th>
-                  <th className="py-2.5 px-3 font-semibold w-[30%]">Target KPI</th>
-                  <th className="py-2.5 px-3 font-semibold w-[17%]">Value</th>
-                  <th className="py-2.5 px-3 font-semibold w-[12%]">Match</th>
-                  <th className="py-2.5 px-3 font-semibold text-right w-[15%]">Actions</th>
+                  <th className="py-2.5 px-3 font-semibold w-[25%]">Document</th>
+                  <th className="py-2.5 px-3 font-semibold w-[27%]">Target KPI</th>
+                  <th className="py-2.5 px-3 font-semibold w-[16%]">Value</th>
+                  <th className="py-2.5 px-3 font-semibold w-[11%]">Match</th>
+                  <th className="py-2.5 px-3 font-semibold text-right w-[21%]">Approve / Reject</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {/* 1. Completed / Ready Files Always on Top */}
                 {readyFiles.map((fileObj) => {
                   const pipelinePill = renderPipelinePill(fileObj);
-                  return fileObj.mappings.map((m, mIdx) => (
+                  return fileObj.mappings.map((m, mIdx) => {
+                    const isApproved = m.decision === 'approved';
+                    const isRejected = m.decision === 'rejected';
+                    return (
                     <tr
                       key={m.rowKey}
                       className={`transition-colors ${
-                        fileObj.reviewed
-                          ? 'bg-[var(--surface-container)]/40 opacity-75 hover:opacity-100'
-                          : fileObj.justCompleted
-                            ? 'bg-emerald-50/60 hover:bg-emerald-50'
-                            : 'hover:bg-[var(--surface-container)]/60'
+                        isRejected
+                          ? 'bg-red-50/40 opacity-65 hover:opacity-100'
+                          : isApproved
+                            ? 'bg-emerald-50/45 hover:bg-emerald-50/70'
+                            : fileObj.justCompleted
+                              ? 'bg-emerald-50/60 hover:bg-emerald-50'
+                              : 'hover:bg-[var(--surface-container)]/60'
                       }`}
                     >
-                      {/* Checked / Reviewed Checkbox */}
-                      <td className="py-2 pl-3 pr-1 align-middle text-center">
-                        {mIdx === 0 && (
-                          <input
-                            type="checkbox"
-                            checked={Boolean(fileObj.reviewed)}
-                            onChange={() => togglePreviewFileReviewed(fileObj.tempFileId)}
-                            title={fileObj.reviewed ? 'Marked as checked' : 'Mark file as checked'}
-                            className="w-3.5 h-3.5 rounded border-[var(--border)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
-                          />
-                        )}
-                      </td>
-
                       {/* Document Column */}
                       <td className="py-2 px-3 align-middle">
                         {mIdx === 0 ? (
                           <div className="flex flex-col gap-0.5 min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <FileText className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                              <FileText
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isRejected
+                                    ? 'text-red-500'
+                                    : isApproved
+                                      ? 'text-emerald-600'
+                                      : 'text-[var(--primary)]'
+                                }`}
+                              />
                               <span
                                 className={`font-semibold truncate max-w-[200px] ${
-                                  fileObj.reviewed
+                                  isRejected
                                     ? 'text-[var(--text-muted)] line-through'
                                     : 'text-[var(--text-main)]'
                                 }`}
@@ -617,7 +643,7 @@ const BulkUpload = () => {
                             </div>
                           </div>
                         ) : (
-                          <div className="pl-5 text-[10px] text-[var(--text-muted)] flex items-center gap-1">
+                          <div className={`pl-5 text-[10px] text-[var(--text-muted)] flex items-center gap-1 ${isRejected ? 'line-through' : ''}`}>
                             <span>↳</span>
                             <span className="truncate max-w-[190px]" title={m.segmentLabel || fileObj.originalName}>
                               {m.segmentLabel || 'Extracted row'}
@@ -715,10 +741,10 @@ const BulkUpload = () => {
                         </div>
                       </td>
 
-                      {/* Actions: Remember Toggle + Remove */}
+                      {/* Actions: Remember + Approve / Reject */}
                       <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1">
-                          {m.metricId && m.mappingMethod !== 'auto_learned' && (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {m.metricId && m.mappingMethod !== 'auto_learned' && !isRejected && (
                             <button
                               type="button"
                               onClick={() =>
@@ -736,32 +762,53 @@ const BulkUpload = () => {
                               {m.rememberCorrection ? (
                                 <>
                                   <Check className="w-3 h-3" />
-                                  <span>Remembered</span>
+                                  <span>Saved</span>
                                 </>
                               ) : (
                                 <span>Remember</span>
                               )}
                             </button>
                           )}
+
                           <button
                             type="button"
-                            onClick={() => removePreviewMappingRow(fileObj.tempFileId, m.rowKey)}
-                            className="p-1 rounded-md text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50 transition-colors"
-                            title="Remove row"
+                            onClick={() => setRowDecision(fileObj.tempFileId, m.rowKey, 'approved')}
+                            className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                              isApproved
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-[var(--surface)] text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:border-emerald-400'
+                            }`}
+                            title={isApproved ? 'Approved (click to reset)' : 'Approve mapping'}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Check className="w-3 h-3" />
+                            <span>{isApproved ? 'Approved' : 'Approve'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setRowDecision(fileObj.tempFileId, m.rowKey, 'rejected')}
+                            className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                              isRejected
+                                ? 'bg-red-600 text-white border-red-600 shadow-xs'
+                                : 'bg-[var(--surface)] text-red-700 border-red-200 hover:bg-red-50 hover:border-red-400'
+                            }`}
+                            title={isRejected ? 'Rejected — will be excluded (click to undo)' : 'Reject mapping'}
+                          >
+                            <X className="w-3 h-3" />
+                            <span>{isRejected ? 'Rejected' : 'Reject'}</span>
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ));
+                  );
+                  });
                 })}
 
                 {/* 2. Loading / Background OCR Section Always Grouped at Bottom */}
                 {processingFiles.length > 0 && (
                   <>
                     <tr className="bg-sky-50/80 border-t-2 border-sky-200">
-                      <td colSpan={6} className="py-1.5 px-3 text-[11px] font-semibold text-sky-900">
+                      <td colSpan={5} className="py-1.5 px-3 text-[11px] font-semibold text-sky-900">
                         <div className="flex items-center gap-2">
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
                           <span>
@@ -772,11 +819,9 @@ const BulkUpload = () => {
                     </tr>
                     {processingFiles.map((fileObj) => (
                       <tr key={fileObj.tempFileId} className="bg-sky-50/25">
-                        <td className="py-2 pl-3 pr-1 align-middle text-center">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 mx-auto" />
-                        </td>
                         <td className="py-2 px-3 align-middle">
                           <div className="flex items-center gap-1.5 min-w-0">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 shrink-0" />
                             <FileText className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                             <span className="font-medium text-[var(--text-main)] truncate max-w-[200px]" title={fileObj.originalName}>
                               {fileObj.originalName}
@@ -802,12 +847,20 @@ const BulkUpload = () => {
                 <strong className="text-[var(--text-main)]">{readyFiles.length}</strong>/{bulkPreview.files.length} ready
               </span>
               <span>•</span>
-              <span>
-                <strong className="text-[var(--text-main)]">{reviewedCount}</strong>/{readyFiles.length} checked
+              <span className="text-emerald-700 font-semibold">
+                {approvedCount} approved
               </span>
+              {rejectedCount > 0 && (
+                <>
+                  <span>•</span>
+                  <span className="text-red-700 font-semibold">
+                    {rejectedCount} rejected
+                  </span>
+                </>
+              )}
               <span className="hidden sm:inline">•</span>
               <span className="hidden sm:inline">
-                Nothing is saved to MongoDB until you confirm below.
+                Rejected rows are excluded when continuing to submission.
               </span>
             </div>
 
