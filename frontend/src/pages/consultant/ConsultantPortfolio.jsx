@@ -25,8 +25,6 @@ import {
   FileText,
   Plus,
   Settings2,
-  Archive,
-  RotateCcw,
   X,
   Mail,
   Phone,
@@ -76,7 +74,7 @@ const getStatusBadgeClasses = (status) => {
 const ConsultantPortfolio = () => {
   const navigate = useNavigate();
   const { user, role, activePeriod, organization: activeOrg, switchOrganization, logout } = useAuth();
-  const { toast, confirm } = useToast();
+  const { toast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -84,10 +82,8 @@ const ConsultantPortfolio = () => {
   const [showArchived, setShowArchived] = useState(false);
   const [selectedOrgId, setSelectedOrgId] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isManageOpen, setIsManageOpen] = useState(false);
   const [savingOrg, setSavingOrg] = useState(false);
   const [orgForm, setOrgForm] = useState(EMPTY_ORG_FORM);
-  const [managedOrg, setManagedOrg] = useState(null);
   const [totals, setTotals] = useState({
     totalOrganizations: 0,
     avgProgressPct: 0,
@@ -146,21 +142,6 @@ const ConsultantPortfolio = () => {
     setIsCreateOpen(true);
   };
 
-  const openManageModal = (org) => {
-    setManagedOrg(org);
-    setOrgForm({
-      name: org.name || '',
-      industry: org.industry || '',
-      country: org.country || '',
-      code: org.code || '',
-      email: org.email || '',
-      contactNumber: org.contactNumber || '',
-      address: org.address || '',
-      status: org.status || 'active'
-    });
-    setIsManageOpen(true);
-  };
-
   const handleCreateOrg = async (e) => {
     e.preventDefault();
     if (!orgForm.name.trim()) {
@@ -188,95 +169,6 @@ const ConsultantPortfolio = () => {
       }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create organization');
-    } finally {
-      setSavingOrg(false);
-    }
-  };
-
-  const handleUpdateOrg = async (e) => {
-    e.preventDefault();
-    if (!managedOrg) return;
-    if (!orgForm.name.trim()) {
-      toast.warning('Organization name is required');
-      return;
-    }
-
-    try {
-      setSavingOrg(true);
-      const orgId = managedOrg.id || managedOrg._id;
-      const res = await api.patch(`/organizations/${orgId}`, {
-        name: orgForm.name.trim(),
-        industry: orgForm.industry.trim(),
-        country: orgForm.country.trim(),
-        code: orgForm.code.trim().toUpperCase(),
-        email: orgForm.email.trim(),
-        contactNumber: orgForm.contactNumber.trim(),
-        address: orgForm.address.trim(),
-        status: orgForm.status
-      });
-      if (res.data.success) {
-        const updated = res.data.data;
-        toast.success(`Updated "${updated.name}"`);
-        if (String(activeOrg?.id || activeOrg?._id) === String(updated._id)) {
-          switchOrganization({
-            id: updated._id,
-            _id: updated._id,
-            name: updated.name,
-            code: updated.code,
-            industry: updated.industry
-          });
-        }
-        setIsManageOpen(false);
-        setManagedOrg(null);
-        await fetchPortfolio(true, updated._id, showArchived);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update organization');
-    } finally {
-      setSavingOrg(false);
-    }
-  };
-
-  const handleArchiveOrg = async (org) => {
-    const proceed = await confirm({
-      title: `Archive "${org.name}"?`,
-      message: 'This organization will be hidden from the active portfolio. Historical submissions, reports, and audit logs will be safely preserved.',
-      confirmText: 'Archive Organization',
-      cancelText: 'Cancel',
-      type: 'warning'
-    });
-    if (!proceed) return;
-
-    try {
-      setSavingOrg(true);
-      const orgId = org.id || org._id;
-      const res = await api.delete(`/organizations/${orgId}`);
-      if (res.data.success) {
-        toast.info(`"${org.name}" has been archived`);
-        setIsManageOpen(false);
-        setManagedOrg(null);
-        await fetchPortfolio(true, showArchived ? orgId : null, showArchived);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to archive organization');
-    } finally {
-      setSavingOrg(false);
-    }
-  };
-
-  const handleRestoreOrg = async (org) => {
-    try {
-      setSavingOrg(true);
-      const orgId = org.id || org._id;
-      const res = await api.patch(`/organizations/${orgId}`, { status: 'active' });
-      if (res.data.success) {
-        toast.success(`"${org.name}" restored to active`);
-        setIsManageOpen(false);
-        setManagedOrg(null);
-        await fetchPortfolio(true, orgId, showArchived);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to restore organization');
     } finally {
       setSavingOrg(false);
     }
@@ -606,11 +498,11 @@ const ConsultantPortfolio = () => {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => openManageModal(org)}
+                      onClick={() => navigate(`/consultant/organizations/${org.id || org._id}/manage`)}
                       className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-container)] hover:border-[var(--primary)]/50 text-[var(--text-main)] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                     >
                       <Settings2 className="w-3.5 h-3.5" />
-                      <span>Manage</span>
+                      <span>Manage Organization</span>
                     </button>
                     <button
                       type="button"
@@ -960,171 +852,6 @@ const ConsultantPortfolio = () => {
                   {savingOrg && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Create Organization</span>
                 </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Manage Organization */}
-      {isManageOpen && managedOrg && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-lg p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] mb-4">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[var(--primary-light)] text-[var(--primary)] flex items-center justify-center">
-                  <Settings2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--text-main)]">Manage Organization</h3>
-                  <p className="text-[11px] text-[var(--text-muted)]">Update profile details, tenant status, or archive {managedOrg.name}.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsManageOpen(false);
-                  setManagedOrg(null);
-                }}
-                className="text-[var(--text-muted)] hover:text-[var(--text-main)] p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleUpdateOrg} className="flex flex-col gap-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1 text-[var(--text-main)]">Organization Legal Name *</label>
-                <input
-                  type="text"
-                  value={orgForm.name}
-                  onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Industry Sector</label>
-                  <input
-                    type="text"
-                    value={orgForm.industry}
-                    onChange={(e) => setOrgForm({ ...orgForm, industry: e.target.value })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Tenant Code</label>
-                  <input
-                    type="text"
-                    value={orgForm.code}
-                    onChange={(e) => setOrgForm({ ...orgForm, code: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs font-mono uppercase text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Country</label>
-                  <input
-                    type="text"
-                    value={orgForm.country}
-                    onChange={(e) => setOrgForm({ ...orgForm, country: e.target.value })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Contact Number</label>
-                  <input
-                    type="text"
-                    value={orgForm.contactNumber}
-                    onChange={(e) => setOrgForm({ ...orgForm, contactNumber: e.target.value })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[var(--text-main)]">Status</label>
-                  <select
-                    value={orgForm.status}
-                    onChange={(e) => setOrgForm({ ...orgForm, status: e.target.value })}
-                    className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    {managedOrg.status === 'archived' && <option value="archived">Archived</option>}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1 text-[var(--text-main)]">Compliance Email</label>
-                <input
-                  type="email"
-                  value={orgForm.email}
-                  onChange={(e) => setOrgForm({ ...orgForm, email: e.target.value })}
-                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1 text-[var(--text-main)]">Address</label>
-                <input
-                  type="text"
-                  value={orgForm.address}
-                  onChange={(e) => setOrgForm({ ...orgForm, address: e.target.value })}
-                  className="w-full px-3 py-2 bg-[var(--surface-container)] border border-[var(--border)] rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--primary)]"
-                />
-              </div>
-
-              {/* Lifecycle Controls */}
-              <div className="mt-2 pt-3 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  {managedOrg.status === 'archived' ? (
-                    <button
-                      type="button"
-                      disabled={savingOrg}
-                      onClick={() => handleRestoreOrg(managedOrg)}
-                      className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 inline-flex items-center gap-1.5 disabled:opacity-60"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Restore Organization</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={savingOrg}
-                      onClick={() => handleArchiveOrg(managedOrg)}
-                      className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 inline-flex items-center gap-1.5 disabled:opacity-60"
-                    >
-                      <Archive className="w-3.5 h-3.5" />
-                      <span>Archive Organization</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={savingOrg}
-                    onClick={() => {
-                      setIsManageOpen(false);
-                      setManagedOrg(null);
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-semibold hover:bg-[var(--surface-container)]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingOrg}
-                    className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-60 inline-flex items-center gap-1.5"
-                  >
-                    {savingOrg && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Save Changes</span>
-                  </button>
-                </div>
               </div>
             </form>
           </div>

@@ -128,14 +128,27 @@ const updateUser = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const { name, title, department, roleCode, password } = req.body;
+    if (
+      req.role !== 'platform_admin' &&
+      req.role !== 'consultant' &&
+      user.organizationId?.toString() !== req.organizationId?.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Unauthorized to update user outside your organization' });
+    }
+
+    const { name, title, department, roleCode, roleId, password } = req.body;
     if (name) user.name = name.trim();
     if (title !== undefined) user.title = title;
     if (department !== undefined) user.department = department;
 
-    if (roleCode && (req.role === 'platform_admin' || req.role === 'consultant')) {
-      const role = await Role.findOne({ code: roleCode });
-      if (role) user.roleId = role._id;
+    if (req.role === 'platform_admin' || req.role === 'consultant' || req.role === 'org_admin') {
+      if (roleId) {
+        const role = await Role.findById(roleId);
+        if (role) user.roleId = role._id;
+      } else if (roleCode) {
+        const role = await Role.findOne({ code: roleCode });
+        if (role) user.roleId = role._id;
+      }
     }
 
     if (password) {
@@ -144,7 +157,20 @@ const updateUser = async (req, res, next) => {
     }
 
     await user.save();
-    const updated = await User.findById(user._id).populate('roleId', 'name code').select('-passwordHash');
+    const updated = await User.findById(user._id)
+      .populate('roleId', 'name code permissions description isSystemRole')
+      .populate('organizationId', 'name')
+      .select('-passwordHash');
+
+    await logAuditAction({
+      organizationId: user.organizationId || req.organizationId,
+      actorId: req.user._id,
+      resourceType: 'User',
+      resourceId: user._id,
+      action: 'UPDATE',
+      newValue: { name: user.name, title: user.title, department: user.department, roleId: user.roleId },
+      reason: `User profile updated for ${user.name}`
+    });
 
     res.json({ success: true, data: updated });
   } catch (error) {
@@ -165,8 +191,37 @@ const updateUserStatus = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
+    if (
+      req.role !== 'platform_admin' &&
+      req.role !== 'consultant' &&
+      user.organizationId?.toString() !== req.organizationId?.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Unauthorized to change status for user outside your organization' });
+    }
+
+    if (String(user._id) === String(req.user._id) && status !== 'active') {
+      return res.status(400).json({ success: false, message: 'You cannot block or deactivate your own account' });
+    }
+
+    const previousStatus = user.status;
     user.status = status;
     await user.save();
+
+    await logAuditAction({
+      organizationId: user.organizationId || req.organizationId,
+      actorId: req.user._id,
+      resourceType: 'User',
+      resourceId: user._id,
+      action: 'STATUS_CHANGE',
+      previousValue: { status: previousStatus },
+      newValue: { status },
+      reason:
+        status === 'suspended'
+          ? `User ${user.name} blocked/suspended`
+          : status === 'active'
+            ? `User ${user.name} activated/unblocked`
+            : `User ${user.name} deactivated`
+    });
 
     res.json({ success: true, message: `User status changed to ${status}`, data: { id: user._id, status } });
   } catch (error) {
@@ -223,11 +278,54 @@ const updateUserPermissions = async (req, res, next) => {
   }
 };
 
+// @route   DELETE /api/v1/users/:id
+const deleteUser = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (
+      req.role !== 'platform_admin' &&
+      req.role !== 'consultant' &&
+      user.organizationId?.toString() !== req.organizationId?.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Unauthorized to remove user outside your organization' });
+    }
+
+    if (String(user._id) === String(req.user._id)) {
+      return res.status(400).json({ success: false, message: 'You cannot delete your own account' });
+    }
+
+    const orgId = user.organizationId || req.organizationId;
+    const deletedName = user.name;
+    const deletedEmail = user.email;
+
+    await User.findByIdAndDelete(user._id);
+
+    await logAuditAction({
+      organizationId: orgId,
+      actorId: req.user._id,
+      resourceType: 'User',
+      resourceId: user._id,
+      action: 'DELETE',
+      previousValue: { name: deletedName, email: deletedEmail },
+      reason: `User ${deletedName} (${deletedEmail}) permanently removed`
+    });
+
+    res.json({ success: true, message: `User ${deletedName} removed successfully` });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   listUsers,
   createUser,
   getUserById,
   updateUser,
   updateUserStatus,
-  updateUserPermissions
+  updateUserPermissions,
+  deleteUser
 };

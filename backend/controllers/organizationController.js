@@ -1,10 +1,19 @@
 const Organization = require('../models/Organization');
 const EsgSubmission = require('../models/EsgSubmission');
+const EsgData = require('../models/EsgData');
 const EsgTarget = require('../models/EsgTarget');
+const TargetProgress = require('../models/TargetProgress');
 const EsgMetric = require('../models/EsgMetric');
 const EsgReport = require('../models/EsgReport');
 const Evidence = require('../models/Evidence');
 const User = require('../models/User');
+const Role = require('../models/Role');
+const Audit = require('../models/Audit');
+const AuditFinding = require('../models/AuditFinding');
+const Verification = require('../models/Verification');
+const ValidationResult = require('../models/ValidationResult');
+const Notification = require('../models/Notification');
+const Setting = require('../models/Setting');
 const AuditLog = require('../models/AuditLog');
 const { logAuditAction } = require('../utils/auditLogger');
 
@@ -219,6 +228,74 @@ const getConsultantPortfolioSummary = async (req, res, next) => {
   }
 };
 
+// @route   GET /api/v1/organizations/:id/overview
+const getOrganizationOverview = async (req, res, next) => {
+  try {
+    if (!isCrossTenantRole(req.role) && req.organizationId?.toString() !== req.params.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+
+    const org = await Organization.findById(req.params.id);
+    if (!org) {
+      return res.status(404).json({ success: false, message: 'Organization not found' });
+    }
+
+    const [
+      users,
+      submissionsCount,
+      targetsCount,
+      evidencesCount,
+      reportsCount,
+      auditsCount,
+      recentActivity
+    ] = await Promise.all([
+      User.find({ organizationId: org._id }).select('status'),
+      EsgSubmission.countDocuments({ organizationId: org._id }),
+      EsgTarget.countDocuments({ organizationId: org._id }),
+      Evidence.countDocuments({ organizationId: org._id }),
+      EsgReport.countDocuments({ organizationId: org._id }),
+      Audit.countDocuments({ organizationId: org._id }),
+      AuditLog.find({ organizationId: org._id })
+        .populate('actorId', 'name email')
+        .sort({ createdAt: -1 })
+        .limit(25)
+    ]);
+
+    const userStats = {
+      total: users.length,
+      active: users.filter(u => u.status === 'active').length,
+      suspended: users.filter(u => u.status === 'suspended').length,
+      inactive: users.filter(u => u.status === 'inactive').length
+    };
+
+    res.json({
+      success: true,
+      data: {
+        organization: org,
+        stats: {
+          users: userStats,
+          submissions: submissionsCount,
+          targets: targetsCount,
+          evidences: evidencesCount,
+          reports: reportsCount,
+          audits: auditsCount
+        },
+        recentActivity: recentActivity.map(l => ({
+          id: String(l._id),
+          action: l.action,
+          resourceType: l.resourceType,
+          reason: l.reason || `${l.action} on ${l.resourceType}`,
+          actorName: l.actorId?.name || 'System',
+          actorEmail: l.actorId?.email || '',
+          createdAt: l.createdAt
+        }))
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @route   GET /api/v1/organizations/:id
 const getOrganizationById = async (req, res, next) => {
   try {
@@ -354,11 +431,52 @@ const archiveOrganization = async (req, res, next) => {
   }
 };
 
+// @route   DELETE /api/v1/organizations/:id/permanent
+const deleteOrganizationPermanently = async (req, res, next) => {
+  try {
+    const org = await Organization.findById(req.params.id);
+    if (!org) {
+      return res.status(404).json({ success: false, message: 'Organization not found' });
+    }
+
+    const orgId = org._id;
+
+    await Promise.all([
+      User.deleteMany({ organizationId: orgId, _id: { $ne: req.user._id } }),
+      Role.deleteMany({ organizationId: orgId, isSystemRole: { $ne: true } }),
+      EsgSubmission.deleteMany({ organizationId: orgId }),
+      EsgData.deleteMany({ organizationId: orgId }),
+      EsgTarget.deleteMany({ organizationId: orgId }),
+      TargetProgress.deleteMany({ organizationId: orgId }),
+      Evidence.deleteMany({ organizationId: orgId }),
+      EsgReport.deleteMany({ organizationId: orgId }),
+      Audit.deleteMany({ organizationId: orgId }),
+      AuditFinding.deleteMany({ organizationId: orgId }),
+      Verification.deleteMany({ organizationId: orgId }),
+      ValidationResult.deleteMany({ organizationId: orgId }),
+      Notification.deleteMany({ organizationId: orgId }),
+      Setting.deleteMany({ organizationId: orgId }),
+      AuditLog.deleteMany({ organizationId: orgId })
+    ]);
+
+    await Organization.findByIdAndDelete(orgId);
+
+    res.json({
+      success: true,
+      message: `Organization "${org.name}" and its workspace data have been permanently deleted`
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   listOrganizations,
   getConsultantPortfolioSummary,
   getOrganizationById,
+  getOrganizationOverview,
   createOrganization,
   updateOrganization,
-  archiveOrganization
+  archiveOrganization,
+  deleteOrganizationPermanently
 };

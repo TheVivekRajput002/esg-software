@@ -6,7 +6,8 @@ const {
   getUserById,
   updateUser,
   updateUserStatus,
-  updateUserPermissions
+  updateUserPermissions,
+  deleteUser
 } = require('../controllers/userController');
 const { protect } = require('../middleware/authMiddleware');
 const { authorize } = require('../middleware/roleMiddleware');
@@ -19,5 +20,6 @@ router.get('/:id', getUserById);
 router.patch('/:id', authorize('platform_admin', 'org_admin', 'consultant'), updateUser);
 router.patch('/:id/status', authorize('platform_admin', 'org_admin', 'consultant'), updateUserStatus);
 router.patch('/:id/permissions', authorize('platform_admin', 'org_admin', 'consultant'), updateUserPermissions);
+router.delete('/:id', authorize('platform_admin', 'org_admin', 'consultant'), deleteUser);
 
 module.exports = router;

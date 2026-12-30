@@ -24,6 +24,7 @@ import Organizations from './pages/organizations/Organizations';
 import UserManagement from './pages/users/UserManagement';
 import Settings from './pages/settings/Settings';
 import ConsultantPortfolio from './pages/consultant/ConsultantPortfolio';
+import ManageOrganization from './pages/consultant/ManageOrganization';
 
 function App() {
   return (
@@ -41,6 +42,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['platform_admin', 'consultant']}>
                 <ConsultantPortfolio />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/consultant/organizations/:id/manage"
+            element={
+              <ProtectedRoute allowedRoles={['platform_admin', 'consultant']}>
+                <ManageOrganization />
               </ProtectedRoute>
             }
           />
