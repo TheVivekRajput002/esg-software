@@ -1167,118 +1167,287 @@ const ManageOrganization = () => {
 
           {/* TAB 4: LIFECYCLE & DANGER ZONE */}
           {activeTab === 'danger' && (
-            <div className="flex flex-col gap-4 max-w-3xl text-xs">
-              {/* Pause / Resume */}
-              <div className="p-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--text-main)]">
-                    {org.status === 'active' ? 'Pause Organization (Set Inactive)' : 'Activate Organization'}
-                  </h3>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                    {org.status === 'active'
-                      ? 'Temporarily mark this organization as inactive without hiding it from the portfolio.'
-                      : 'Restore this organization to active operational status.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={lifecycleBusy}
-                  onClick={handleToggleOrgActive}
-                  className="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
-                >
-                  {org.status === 'active' ? (
-                    <>
-                      <PauseCircle className="w-4 h-4" />
-                      <span>Set Inactive</span>
-                    </>
-                  ) : (
-                    <>
-                      <PlayCircle className="w-4 h-4" />
-                      <span>Set Active</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Archive / Restore */}
-              <div className="p-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--text-main)]">
-                    {org.status === 'archived' ? 'Restore Archived Organization' : 'Archive Organization'}
-                  </h3>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                    {org.status === 'archived'
-                      ? 'Bring this organization back into the active consultant portfolio with all historical records intact.'
-                      : 'Soft-archive this organization. It will be hidden from the active portfolio while preserving all ESG submissions, targets, evidence, and audit trails.'}
-                  </p>
-                </div>
-                {org.status === 'archived' ? (
-                  <button
-                    type="button"
-                    disabled={lifecycleBusy}
-                    onClick={handleRestoreOrg}
-                    className="px-3.5 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+            <div className="flex flex-col gap-6 text-xs">
+              {/* Lifecycle State Overview Bar */}
+              <div className="p-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                      org.status === 'active'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : org.status === 'inactive'
+                          ? 'bg-amber-50 border-amber-200 text-amber-700'
+                          : 'bg-slate-100 border-slate-300 text-slate-700'
+                    }`}
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Restore Organization</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={lifecycleBusy}
-                    onClick={handleArchiveOrg}
-                    className="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
-                  >
-                    <Archive className="w-4 h-4" />
-                    <span>Archive Organization</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Permanent Delete */}
-              <div className="p-5 rounded-xl bg-red-50/70 border border-red-200 flex flex-col gap-4">
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                    {org.status === 'active' ? (
+                      <CheckCircle2 className="w-5 h-5" />
+                    ) : org.status === 'inactive' ? (
+                      <PauseCircle className="w-5 h-5" />
+                    ) : (
+                      <Archive className="w-5 h-5" />
+                    )}
+                  </div>
                   <div>
-                    <h3 className="text-sm font-bold text-red-900">Permanently Delete Organization</h3>
-                    <p className="text-[11px] text-red-800/90 mt-1 leading-relaxed">
-                      This action is <strong>irreversible</strong>. Permanently deleting <strong>{org.name}</strong> will
-                      erase the organization record, all {stats.users.total} tenant user(s), {stats.submissions}{' '}
-                      submission(s), {stats.targets} target(s), {stats.evidences} evidence file(s), {stats.reports}{' '}
-                      report(s), and its audit logs.
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-bold text-[var(--text-main)]">Tenant Lifecycle State</h2>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${getOrgStatusClasses(
+                          org.status
+                        )}`}
+                      >
+                        {org.status || 'active'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      Control visibility, operational status, archival retention, or permanent removal for{' '}
+                      <strong className="text-[var(--text-main)]">{org.name}</strong>.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-2 border-t border-red-200">
-                  <div className="flex-1">
-                    <label className="block text-[11px] font-semibold text-red-900 mb-1">
-                      Type <span className="font-mono bg-red-100 px-1.5 py-0.5 rounded">{org.name}</span>
-                      {org.code ? (
-                        <>
-                          {' '}
-                          or <span className="font-mono bg-red-100 px-1.5 py-0.5 rounded">{org.code}</span>
-                        </>
-                      ) : null}{' '}
-                      to confirm
-                    </label>
-                    <input
-                      type="text"
-                      value={deleteConfirmText}
-                      onChange={(e) => setDeleteConfirmText(e.target.value)}
-                      placeholder={org.name}
-                      className="w-full px-3 py-2 bg-white border border-red-300 rounded-lg text-xs text-[var(--text-main)] focus:outline-none focus:border-red-500"
-                    />
+                {/* 3-Step Visual State Indicator */}
+                <div className="flex items-center gap-1.5 bg-[var(--surface-container)] p-1.5 rounded-lg border border-[var(--border)] self-start lg:self-auto">
+                  {[
+                    { key: 'active', label: 'Active', dot: 'bg-emerald-500', activeBg: 'bg-emerald-600 text-white' },
+                    { key: 'inactive', label: 'Inactive', dot: 'bg-amber-500', activeBg: 'bg-amber-500 text-white' },
+                    { key: 'archived', label: 'Archived', dot: 'bg-slate-500', activeBg: 'bg-slate-700 text-white' }
+                  ].map((step, idx) => {
+                    const isCurrent = (org.status || 'active') === step.key;
+                    return (
+                      <React.Fragment key={step.key}>
+                        <div
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                            isCurrent ? `${step.activeBg} shadow-xs` : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${isCurrent ? 'bg-white' : step.dot}`}
+                          />
+                          <span>{step.label}</span>
+                        </div>
+                        {idx < 2 && <span className="text-[var(--text-muted)]/40 text-[10px]">→</span>}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2-Column Structured Controls Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* LEFT (7 cols): Reversible Lifecycle Controls */}
+                <div className="lg:col-span-7 rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden flex flex-col">
+                  <div className="px-5 py-3.5 bg-[var(--surface-container)] border-b border-[var(--border)] flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">
+                        Operational & Retention Controls
+                      </h3>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        Reversible actions — all ESG records, users, and audit trails are preserved.
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                      Reversible
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!canPermanentDelete || lifecycleBusy}
-                    onClick={handlePermanentDeleteOrg}
-                    className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                  >
-                    {lifecycleBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                    <span>Permanently Delete</span>
-                  </button>
+
+                  <div className="divide-y divide-[var(--border)]">
+                    {/* Action 1: Pause / Activate */}
+                    <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--surface-container)]/30 transition-colors">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                          {org.status === 'active' ? (
+                            <PauseCircle className="w-4 h-4" />
+                          ) : (
+                            <PlayCircle className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-[var(--text-main)]">
+                            {org.status === 'active' ? 'Pause Organization' : 'Resume Active Status'}
+                          </h4>
+                          <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                            {org.status === 'active'
+                              ? 'Marks the organization as inactive while keeping it visible in your portfolio. Useful for seasonal or paused engagements.'
+                              : 'Transitions this organization back to active operational status immediately.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={lifecycleBusy}
+                        onClick={handleToggleOrgActive}
+                        className={`px-3.5 py-2 rounded-lg border font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors disabled:opacity-60 ${
+                          org.status === 'active'
+                            ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900'
+                            : 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {org.status === 'active' ? (
+                          <>
+                            <PauseCircle className="w-3.5 h-3.5" />
+                            <span>Set Inactive</span>
+                          </>
+                        ) : (
+                          <>
+                            <PlayCircle className="w-3.5 h-3.5" />
+                            <span>Set Active</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Action 2: Archive / Restore */}
+                    <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--surface-container)]/30 transition-colors">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+                          {org.status === 'archived' ? (
+                            <RotateCcw className="w-4 h-4 text-emerald-700" />
+                          ) : (
+                            <Archive className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-[var(--text-main)]">
+                            {org.status === 'archived' ? 'Restore Archived Organization' : 'Archive Organization'}
+                          </h4>
+                          <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                            {org.status === 'archived'
+                              ? 'Restores the tenant to your active consultant portfolio with all historical submissions, evidence, and reports intact.'
+                              : 'Soft-archives the tenant and hides it from the default portfolio list. Recommended over permanent deletion for compliance retention.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {org.status === 'archived' ? (
+                        <button
+                          type="button"
+                          disabled={lifecycleBusy}
+                          onClick={handleRestoreOrg}
+                          className="px-3.5 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors disabled:opacity-60"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Restore Tenant</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={lifecycleBusy}
+                          onClick={handleArchiveOrg}
+                          className="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors disabled:opacity-60"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                          <span>Archive Tenant</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="px-5 py-3 bg-[var(--surface-container)]/60 border-t border-[var(--border)] flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                    <ShieldAlert className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                    <span>All lifecycle status transitions are automatically logged to the organization audit trail.</span>
+                  </div>
+                </div>
+
+                {/* RIGHT (5 cols): Irreversible Danger Zone */}
+                <div className="lg:col-span-5 rounded-xl bg-[var(--surface)] border-2 border-red-200 overflow-hidden shadow-xs flex flex-col">
+                  {/* Danger Header Strip */}
+                  <div className="px-5 py-3.5 bg-red-600 text-white flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <h3 className="text-xs font-bold uppercase tracking-wider">Danger Zone</h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-red-800/70 border border-red-400/40 text-[10px] font-bold uppercase tracking-wider">
+                      Irreversible
+                    </span>
+                  </div>
+
+                  <div className="p-5 flex flex-col gap-4">
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--text-main)]">Permanently Delete Organization</h4>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                        This permanently purges <strong className="text-[var(--text-main)]">{org.name}</strong> and all
+                        associated tenant records from the database. Deleted data cannot be recovered.
+                      </p>
+                    </div>
+
+                    {/* Deletion Impact Summary Grid */}
+                    <div className="p-3 rounded-lg bg-red-50/70 border border-red-200/80">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-red-800 mb-2">
+                        Data That Will Be Permanently Erased
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { label: 'Users', value: stats.users.total },
+                          { label: 'Submissions', value: stats.submissions },
+                          { label: 'Targets', value: stats.targets },
+                          { label: 'Evidence', value: stats.evidences },
+                          { label: 'Reports', value: stats.reports },
+                          { label: 'Audits', value: stats.audits }
+                        ].map((item) => (
+                          <div
+                            key={item.label}
+                            className="px-2.5 py-1.5 rounded-md bg-white border border-red-200/70 flex flex-col"
+                          >
+                            <span className="font-mono font-bold text-sm text-red-700 leading-tight">{item.value}</span>
+                            <span className="text-[10px] text-[var(--text-muted)]">{item.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Typed Confirmation Input */}
+                    <div className="flex flex-col gap-2 pt-1">
+                      <label className="text-[11px] font-semibold text-[var(--text-main)] leading-relaxed">
+                        Type{' '}
+                        <span className="font-mono text-[11px] bg-red-50 text-red-800 border border-red-200 px-1.5 py-0.5 rounded select-all">
+                          {org.name}
+                        </span>
+                        {org.code ? (
+                          <>
+                            {' '}
+                            or{' '}
+                            <span className="font-mono text-[11px] bg-red-50 text-red-800 border border-red-200 px-1.5 py-0.5 rounded select-all">
+                              {org.code}
+                            </span>
+                          </>
+                        ) : null}{' '}
+                        to unlock deletion:
+                      </label>
+
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={deleteConfirmText}
+                          onChange={(e) => setDeleteConfirmText(e.target.value)}
+                          placeholder={`Enter "${org.name}" to confirm`}
+                          className={`w-full px-3 py-2 pr-8 rounded-lg text-xs bg-[var(--surface-container)] border transition-colors focus:outline-none ${
+                            canPermanentDelete
+                              ? 'border-emerald-500 focus:border-emerald-600'
+                              : 'border-red-300 focus:border-red-500'
+                          }`}
+                        />
+                        {canPermanentDelete && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 absolute right-2.5 top-1/2 -translate-y-1/2" />
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canPermanentDelete || lifecycleBusy}
+                        onClick={handlePermanentDeleteOrg}
+                        className="mt-1 w-full py-2.5 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        {lifecycleBusy ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
+                        <span>Permanently Delete {org.name}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
