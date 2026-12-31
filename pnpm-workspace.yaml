@@ -1,0 +1,8 @@
+packages:
+  - "backend"
+  - "frontend"
+allowBuilds:
+  bcrypt: true
+  esbuild: true
+  core-js: false
+  tesseract.js: false

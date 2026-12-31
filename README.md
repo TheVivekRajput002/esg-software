@@ -11,19 +11,22 @@
 ### 1. Database (MongoDB)
 Ensure MongoDB is running locally on port `27017` (e.g. via Docker `docker run -d -p 27017:27017 mongo:7`).
 
-### 2. Backend (Express.js)
+### 2. Install Dependencies (pnpm Workspace)
 ```bash
-cd backend
-npm install
-npm run seed     # Seeds realistic ESG demo data & accounts
-npm start        # Starts server on http://localhost:5000
+pnpm install
 ```
 
-### 3. Frontend (React.js + Tailwind CSS)
+### 3. Backend (Express.js)
+```bash
+cd backend
+pnpm run seed    # Seeds realistic ESG demo data & accounts
+pnpm start       # Starts server on http://localhost:5000
+```
+
+### 4. Frontend (React.js + Tailwind CSS)
 ```bash
 cd frontend
-npm install
-npm run dev      # Starts Vite dev server on http://localhost:3001
+pnpm dev         # Starts Vite dev server on http://localhost:3001
 ```
 
 ---

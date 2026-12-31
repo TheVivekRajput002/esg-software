@@ -2,10 +2,13 @@
   "name": "esg-software",
   "version": "1.0.0",
   "description": "Full-stack ESG Management Platform",
+  "packageManager": "pnpm@12.18.0",
   "scripts": {
-    "install:all": "cd backend && npm install && cd ../frontend && npm install",
-    "build": "cd frontend && npm install && npm run build",
-    "build:seed": "cd backend && npm install && npm run seed && cd ../frontend && npm install && npm run build",
-    "start": "cd backend && npm start"
+    "install:all": "pnpm install",
+    "build": "pnpm --filter esg-management-frontend build",
+    "build:seed": "pnpm --filter esg-management-backend run seed && pnpm --filter esg-management-frontend build",
+    "dev:backend": "pnpm --filter esg-management-backend dev",
+    "dev:frontend": "pnpm --filter esg-management-frontend dev",
+    "start": "pnpm --filter esg-management-backend start"
   }
 }
